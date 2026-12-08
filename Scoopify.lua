@@ -1,7 +1,7 @@
 local addonName, ns = ...
 local L = ns.L
 
-ns.VERSION = "1.1.1"
+ns.VERSION = "1.2.0"
 ns.sessionScoops = 0
 
 local SOUND_THROTTLE = 0.1
@@ -13,6 +13,7 @@ local DEFAULTS = {
     chat = true,
     showUI = true,
     lockUI = false,
+    minimized = false,
     displayMode = "all", -- "all", "current", "both", "char", "total"
     color = "|cff00CCFF",
     uiPoint = "CENTER",

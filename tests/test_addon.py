@@ -118,6 +118,12 @@ def make_env(locale="deDE", pre_db_lua=None, cleu_restricted=True):
         end
     }
 
+    C_Texture = {
+        GetAtlasInfo = function(name)
+            return { width = 32, height = 32, file = 1 }
+        end
+    }
+
     C_CombatLog = {
         IsCombatLogRestricted = function() return _G.TEST_CLEU_RESTRICTED end,
         GetCurrentEventInfo = function()
@@ -159,7 +165,20 @@ def make_env(locale="deDE", pre_db_lua=None, cleu_restricted=True):
         function w:SetBackdropColor(...) self._bg = { ... } end
         function w:SetBackdropBorderColor(...) self._border = { ... } end
         function w:SetFrameStrata() end
+        function w:SetFrameLevel(lvl) self._level = lvl end
+        function w:GetFrameLevel() return self._level or 1 end
         function w:SetAlpha(a) self._alpha = a end
+        function w:SetAtlas(name) self._atlas = name end
+        function w:SetTexture(tex) self._texture = tex end
+        function w:SetTexCoord(...) end
+        function w:SetVertexColor(...) end
+        function w:SetBlendMode(...) end
+        function w:SetNormalAtlas(a) self._normalAtlas = a end
+        function w:SetPushedAtlas(a) self._pushedAtlas = a end
+        function w:SetHighlightAtlas(a) self._highlightAtlas = a end
+        function w:SetNormalTexture(t) self._normalTex = t end
+        function w:SetPushedTexture(t) self._pushedTex = t end
+        function w:SetHighlightTexture(t) self._highlightTex = t end
         function w:Show() self._shown = true; if self._scripts.OnShow then self._scripts.OnShow(self) end end
         function w:Hide() self._shown = false; if self._scripts.OnHide then self._scripts.OnHide(self) end end
         function w:IsShown() return self._shown end
@@ -206,6 +225,7 @@ def make_env(locale="deDE", pre_db_lua=None, cleu_restricted=True):
     GameTooltip = {
         SetOwner = function() end,
         ClearLines = function() _G.TEST_TOOLTIP_LINES = {} end,
+        SetText = function(_, text) _G.TEST_TOOLTIP_LINES = { tostring(text) } end,
         AddLine = function(_, text) table.insert(_G.TEST_TOOLTIP_LINES, tostring(text)) end,
         AddDoubleLine = function(_, l, r) table.insert(_G.TEST_TOOLTIP_LINES, tostring(l) .. " " .. tostring(r)) end,
         Show = function() end,
@@ -455,18 +475,37 @@ def test_ui_options_and_slash():
     for mode in ("all", "current", "both", "char", "total"):
         db.displayMode = mode
         ns.UI.Update(ns.UI)
+    # Header buttons: minimize toggle, settings open, and reset current
     lua.execute("ScoopifyCounterFrame._scripts.OnEnter(ScoopifyCounterFrame)")
     assert len(lua.globals().TEST_TOOLTIP_LINES) >= 8
 
-    # Ctrl+Right-Click on HUD resets current counter without touching totals
+    ns.UI.minimizeButton._scripts["OnClick"](ns.UI.minimizeButton)
+    assert db.minimized is True
+    ns.UI.Flash(ns.UI, False)
+    ns.UI.minimizeButton._scripts["OnClick"](ns.UI.minimizeButton)
+    assert db.minimized is False
+    ns.UI.Flash(ns.UI, True)
+
+    ns.UI.settingsButton._scripts["OnClick"](ns.UI.settingsButton)
+    assert lua.globals().TEST_OPENED_CAT == 42
+
+    # Header reset button resets current counter without touching totals
     lua.execute('_G.TEST_TIME = 150.0; FireEvent("UNIT_COMBAT", "target", "WOUND", "CRITICAL", 450); RunTimers()')
     assert db.characters["Alpha-Everlook"].currentScoops == 1
     assert db.characters["Alpha-Everlook"].scoops == 1
     assert db.totalScoops == 1
-    lua.execute('_G.TEST_CTRL_DOWN = true; ScoopifyCounterFrame._scripts.OnMouseUp(ScoopifyCounterFrame, "RightButton"); _G.TEST_CTRL_DOWN = false')
+    ns.UI.resetButton._scripts["OnClick"](ns.UI.resetButton)
     assert db.characters["Alpha-Everlook"].currentScoops == 0
     assert db.characters["Alpha-Everlook"].scoops == 1
     assert db.totalScoops == 1
+
+    # Ctrl+Right-Click on HUD also resets current counter without touching totals
+    lua.execute('_G.TEST_TIME = 150.5; FireEvent("UNIT_COMBAT", "target", "WOUND", "CRITICAL", 450); RunTimers()')
+    assert db.characters["Alpha-Everlook"].currentScoops == 1
+    lua.execute('_G.TEST_CTRL_DOWN = true; ScoopifyCounterFrame._scripts.OnMouseUp(ScoopifyCounterFrame, "RightButton"); _G.TEST_CTRL_DOWN = false')
+    assert db.characters["Alpha-Everlook"].currentScoops == 0
+    assert db.characters["Alpha-Everlook"].scoops == 2
+    assert db.totalScoops == 2
 
     ns.Options.Open(ns.Options)
     assert lua.globals().TEST_OPENED_CAT == 42
@@ -489,11 +528,11 @@ def test_ui_options_and_slash():
     # /scoop reset (bare) resets only current counter
     lua.execute('_G.TEST_TIME = 151.0; FireEvent("UNIT_COMBAT", "target", "WOUND", "CRITICAL", 500); RunTimers()')
     assert db.characters["Alpha-Everlook"].currentScoops == 1
-    assert db.totalScoops == 2
+    assert db.totalScoops == 3
     slash("reset")
     assert db.characters["Alpha-Everlook"].currentScoops == 0
-    assert db.characters["Alpha-Everlook"].scoops == 2
-    assert db.totalScoops == 2
+    assert db.characters["Alpha-Everlook"].scoops == 3
+    assert db.totalScoops == 3
     slash("reset all")
     assert lua.globals().TEST_LAST_POPUP.name == "SCOOPIFY_CONFIRM_RESET_ALL"
     slash("reset all confirm")

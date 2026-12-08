@@ -1,43 +1,223 @@
-local _, ns = ...
+local addonName, ns = ...
 local L = ns.L
 
 local UI = {}
 ns.UI = UI
 
-local BORDER_NORMAL = { 0.45, 0.45, 0.5, 0.85 }
-local BORDER_DRAG = { 1, 0.82, 0, 1 }
-local BORDER_RECORD = { 1, 0.82, 0, 1 }
+local ICON_PATH = "Interface\\AddOns\\" .. addonName .. "\\Media\\Icon"
+local HEADER_HEIGHT = 28
+local DEFAULT_WIDTH = 224
+
+local function HasAtlas(name)
+    return C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(name) ~= nil
+end
+
+local function ApplyAtlasOrColor(tex, atlasName, r, g, b, a)
+    if tex.SetAtlas and HasAtlas(atlasName) then
+        tex:SetAtlas(atlasName, false)
+        return true
+    end
+    tex:SetColorTexture(r or 0.08, g or 0.07, b or 0.06, a or 0.85)
+    return false
+end
 
 local frame = CreateFrame("Frame", "ScoopifyCounterFrame", UIParent, "BackdropTemplate")
-frame:SetSize(164, 46)
+frame:SetSize(DEFAULT_WIDTH, 76)
 frame:SetPoint("CENTER", 0, 150)
 frame:SetMovable(true)
 frame:EnableMouse(true)
 frame:RegisterForDrag("LeftButton")
 frame:SetClampedToScreen(true)
 
-frame:SetBackdrop({
-    bgFile = "Interface\\Buttons\\WHITE8X8",
-    edgeFile = "Interface\\Buttons\\WHITE8X8",
-    edgeSize = 1,
-})
-frame:SetBackdropColor(0.06, 0.07, 0.1, 0.84)
-frame:SetBackdropBorderColor(unpack(BORDER_NORMAL))
+-- Native WoW Forever DamageMeter-style header bar
+local headerBg = frame:CreateTexture(nil, "BACKGROUND", nil, 1)
+headerBg:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
+headerBg:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
+headerBg:SetHeight(HEADER_HEIGHT)
+local usingNativeHeader = ApplyAtlasOrColor(headerBg, "ui-damagemeters-header-bar", 0.09, 0.07, 0.05, 0.92)
 
-local primaryText = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-primaryText:SetPoint("TOP", frame, "TOP", 0, -6)
-local fontFile = primaryText:GetFont()
-if fontFile then
-    primaryText:SetFont(fontFile, 14, "OUTLINE")
+if not usingNativeHeader then
+    local headerLine = frame:CreateTexture(nil, "BORDER")
+    headerLine:SetPoint("TOPLEFT", headerBg, "BOTTOMLEFT", 0, 1)
+    headerLine:SetPoint("TOPRIGHT", headerBg, "BOTTOMRIGHT", 0, 1)
+    headerLine:SetHeight(1)
+    headerLine:SetColorTexture(0.78, 0.61, 0.2, 0.75)
 end
-primaryText:SetTextColor(1, 0.82, 0)
 
-local secondaryText = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-secondaryText:SetPoint("TOP", primaryText, "BOTTOM", 0, -2)
-if fontFile then
-    secondaryText:SetFont(fontFile, 11, "OUTLINE")
+-- Header icon & title
+local headerIcon = frame:CreateTexture(nil, "OVERLAY")
+headerIcon:SetSize(16, 16)
+headerIcon:SetPoint("LEFT", headerBg, "LEFT", 6, 1)
+headerIcon:SetTexture(ICON_PATH)
+headerIcon:SetTexCoord(0.06, 0.94, 0.06, 0.94)
+
+local headerTitle = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalMed1")
+headerTitle:SetPoint("LEFT", headerIcon, "RIGHT", 5, 0)
+headerTitle:SetJustifyH("LEFT")
+headerTitle:SetText(L.ADDON_TITLE)
+headerTitle:SetTextColor(1, 0.82, 0)
+
+-- Helper for compact header button tooltip
+local function AttachButtonTooltip(btn, text)
+    btn:SetScript("OnEnter", function(self)
+        if not GameTooltip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(text, 1, 0.82, 0, 1, true)
+        GameTooltip:Show()
+    end)
+    btn:SetScript("OnLeave", function()
+        if GameTooltip then GameTooltip:Hide() end
+    end)
 end
-secondaryText:SetTextColor(0.75, 0.85, 0.95)
+
+-- Button 1 (rightmost): Collapse / Expand (exact WoW Forever DamageMeter button)
+local minimizeBtn = CreateFrame("Button", nil, frame)
+minimizeBtn:SetSize(18, 19)
+minimizeBtn:SetPoint("RIGHT", headerBg, "RIGHT", -4, 1)
+minimizeBtn:SetFrameLevel(frame:GetFrameLevel() + 3)
+
+local function UpdateMinimizeButtonArt(isMinimized)
+    local normalAtlas = isMinimized and "ui-questtrackerbutton-expand-all" or "ui-questtrackerbutton-collapse-all"
+    local pushedAtlas = isMinimized and "ui-questtrackerbutton-expand-all-pressed" or "ui-questtrackerbutton-collapse-all-pressed"
+    if minimizeBtn.SetNormalAtlas and HasAtlas(normalAtlas) then
+        minimizeBtn:SetNormalAtlas(normalAtlas)
+        minimizeBtn:SetPushedAtlas(pushedAtlas)
+        if HasAtlas("ui-questtrackerbutton-red-highlight") then
+            minimizeBtn:SetHighlightAtlas("ui-questtrackerbutton-red-highlight", "ADD")
+        end
+    else
+        minimizeBtn:SetNormalTexture(isMinimized and "Interface\\Buttons\\UI-PlusButton-Up" or "Interface\\Buttons\\UI-MinusButton-Up")
+        minimizeBtn:SetPushedTexture(isMinimized and "Interface\\Buttons\\UI-PlusButton-Down" or "Interface\\Buttons\\UI-MinusButton-Down")
+        minimizeBtn:SetHighlightTexture("Interface\\Buttons\\UI-PlusButton-Hilight", "ADD")
+    end
+end
+UpdateMinimizeButtonArt(false)
+AttachButtonTooltip(minimizeBtn, L.BTN_TT_MINIMIZE)
+minimizeBtn:SetScript("OnClick", function()
+    if not ScoopifyDB then return end
+    ScoopifyDB.minimized = not ScoopifyDB.minimized
+    UI:Update()
+end)
+
+-- Button 2: Settings gear (exact WoW Forever DamageMeter gear button)
+local settingsBtn = CreateFrame("Button", nil, frame)
+settingsBtn:SetSize(20, 20)
+settingsBtn:SetPoint("RIGHT", minimizeBtn, "LEFT", -2, 0)
+settingsBtn:SetFrameLevel(frame:GetFrameLevel() + 3)
+if settingsBtn.SetNormalAtlas and HasAtlas("common-dropdown-a-button-settings-shadowless") then
+    settingsBtn:SetNormalAtlas("common-dropdown-a-button-settings-shadowless")
+    if HasAtlas("common-dropdown-a-button-settings-pressed-shadowless") then
+        settingsBtn:SetPushedAtlas("common-dropdown-a-button-settings-pressed-shadowless")
+    end
+    if HasAtlas("common-dropdown-a-button-settings-hover-shadowless") then
+        settingsBtn:SetHighlightAtlas("common-dropdown-a-button-settings-hover-shadowless")
+    end
+else
+    settingsBtn:SetNormalTexture("Interface\\Buttons\\UI-OptionsButton")
+    settingsBtn:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+end
+AttachButtonTooltip(settingsBtn, L.BTN_TT_SETTINGS)
+settingsBtn:SetScript("OnClick", function()
+    if ns.Options and ns.Options.Open then
+        ns.Options:Open()
+    end
+end)
+
+-- Button 3: Reset Current counter (styled in matching dark beveled button frame)
+local resetBtn = CreateFrame("Button", nil, frame)
+resetBtn:SetSize(20, 20)
+resetBtn:SetPoint("RIGHT", settingsBtn, "LEFT", -2, 0)
+resetBtn:SetFrameLevel(frame:GetFrameLevel() + 3)
+if resetBtn.SetNormalAtlas and HasAtlas("common-dropdown-a-button-shadowless") then
+    resetBtn:SetNormalAtlas("common-dropdown-a-button-shadowless")
+    if HasAtlas("common-dropdown-a-button-pressed") then
+        resetBtn:SetPushedAtlas("common-dropdown-a-button-pressed")
+    end
+    if HasAtlas("common-dropdown-a-button-hover") then
+        resetBtn:SetHighlightAtlas("common-dropdown-a-button-hover")
+    end
+    local icon = resetBtn:CreateTexture(nil, "OVERLAY")
+    icon:SetSize(12, 12)
+    icon:SetPoint("CENTER", 0, 0)
+    if icon.SetAtlas and HasAtlas("uitools-icon-refresh") then
+        icon:SetAtlas("uitools-icon-refresh", false)
+        icon:SetVertexColor(1, 0.82, 0, 0.95)
+    else
+        icon:SetTexture("Interface\\TimeManager\\ResetButton")
+    end
+else
+    resetBtn:SetNormalTexture("Interface\\TimeManager\\ResetButton")
+    resetBtn:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+end
+AttachButtonTooltip(resetBtn, L.BTN_TT_RESET)
+resetBtn:SetScript("OnClick", function()
+    ns:ResetCurrent()
+end)
+
+-- Anchor title right edge cleanly before the buttons
+headerTitle:SetPoint("RIGHT", resetBtn, "LEFT", -4, 0)
+
+-- Body container (hidden when minimized)
+local body = CreateFrame("Frame", nil, frame)
+body:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, -(HEADER_HEIGHT - 2))
+body:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
+
+local bodyBg = body:CreateTexture(nil, "BACKGROUND", nil, 0)
+bodyBg:SetAllPoints(body)
+local usingNativeBody = ApplyAtlasOrColor(bodyBg, "damagemeters-background", 0.05, 0.05, 0.05, 0.72)
+if usingNativeBody then
+    bodyBg:SetAlpha(0.82)
+end
+
+-- Subtle primary row bar background (like a DamageMeter entry row)
+local primaryRowBg = body:CreateTexture(nil, "BACKGROUND", nil, 1)
+primaryRowBg:SetPoint("TOPLEFT", body, "TOPLEFT", 5, -5)
+primaryRowBg:SetPoint("TOPRIGHT", body, "TOPRIGHT", -5, -5)
+primaryRowBg:SetHeight(22)
+if not ApplyAtlasOrColor(primaryRowBg, "ui-damagemeters-bar-shadowbg", 0.14, 0.11, 0.06, 0.55) then
+    primaryRowBg:SetColorTexture(0.14, 0.11, 0.06, 0.55)
+else
+    primaryRowBg:SetAlpha(0.75)
+end
+
+-- Warm crit glow overlay (additive pulse on crits & gold glow on new records)
+local flashGlow = body:CreateTexture(nil, "ARTWORK", nil, 2)
+flashGlow:SetPoint("TOPLEFT", primaryRowBg, "TOPLEFT", 0, 0)
+flashGlow:SetPoint("BOTTOMRIGHT", primaryRowBg, "BOTTOMRIGHT", 0, 0)
+flashGlow:SetColorTexture(1, 0.82, 0, 0)
+flashGlow:SetBlendMode("ADD")
+flashGlow:Hide()
+
+local dragBorder = frame:CreateTexture(nil, "OVERLAY")
+dragBorder:SetPoint("TOPLEFT", headerBg, "TOPLEFT", 0, 0)
+dragBorder:SetPoint("TOPRIGHT", headerBg, "TOPRIGHT", 0, 0)
+dragBorder:SetHeight(2)
+dragBorder:SetColorTexture(1, 0.82, 0, 0.9)
+dragBorder:Hide()
+
+local primaryLabel = body:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+primaryLabel:SetPoint("LEFT", primaryRowBg, "LEFT", 7, 0)
+primaryLabel:SetJustifyH("LEFT")
+primaryLabel:SetTextColor(0.95, 0.86, 0.62)
+
+local primaryValue = body:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+primaryValue:SetPoint("RIGHT", primaryRowBg, "RIGHT", -7, 0)
+primaryValue:SetJustifyH("RIGHT")
+local valueFont = primaryValue:GetFont()
+if valueFont then
+    primaryValue:SetFont(valueFont, 15, "OUTLINE")
+end
+primaryValue:SetTextColor(1, 0.84, 0.12)
+
+local secondaryLeft = body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+secondaryLeft:SetPoint("TOPLEFT", primaryRowBg, "BOTTOMLEFT", 4, -5)
+secondaryLeft:SetJustifyH("LEFT")
+secondaryLeft:SetTextColor(0.84, 0.8, 0.72)
+
+local secondaryRight = body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+secondaryRight:SetPoint("TOPRIGHT", primaryRowBg, "BOTTOMRIGHT", -4, -5)
+secondaryRight:SetJustifyH("RIGHT")
+secondaryRight:SetTextColor(0.84, 0.8, 0.72)
 
 local flashToken = 0
 
@@ -75,44 +255,62 @@ function UI:Update()
     local charStr = ns:FormatNumber(charData.scoops)
     local totalStr = ns:FormatNumber(ScoopifyDB.totalScoops)
     local mode = ScoopifyDB.displayMode or "all"
+    local isMinimized = ScoopifyDB.minimized and true or false
 
-    if mode == "current" then
-        primaryText:ClearAllPoints()
-        primaryText:SetPoint("CENTER", frame, "CENTER", 0, 0)
-        primaryText:SetText(string.format(L.HUD_SCOOPS_SINGLE, currentStr))
-        secondaryText:Hide()
-        frame:SetHeight(34)
-    elseif mode == "char" then
-        primaryText:ClearAllPoints()
-        primaryText:SetPoint("CENTER", frame, "CENTER", 0, 0)
-        primaryText:SetText(string.format(L.HUD_SCOOPS_SINGLE, charStr))
-        secondaryText:Hide()
-        frame:SetHeight(34)
-    elseif mode == "total" then
-        primaryText:ClearAllPoints()
-        primaryText:SetPoint("CENTER", frame, "CENTER", 0, 0)
-        primaryText:SetText(string.format(L.HUD_SCOOPS_SINGLE, totalStr))
-        secondaryText:Hide()
-        frame:SetHeight(34)
-    elseif mode == "both" then
-        primaryText:ClearAllPoints()
-        primaryText:SetPoint("TOP", frame, "TOP", 0, -7)
-        primaryText:SetText(L.HUD_CHAR_LABEL .. ": " .. charStr)
-        secondaryText:SetText(L.HUD_TOTAL_LABEL .. ": " .. totalStr)
-        secondaryText:Show()
-        frame:SetHeight(46)
+    UpdateMinimizeButtonArt(isMinimized)
+
+    if isMinimized then
+        body:Hide()
+        local headerNum = (mode == "char" and charStr) or (mode == "total" and totalStr) or currentStr
+        headerTitle:SetText(L.ADDON_TITLE .. " |cffffffff" .. headerNum .. "|r")
+        frame:SetHeight(HEADER_HEIGHT)
+        frame:SetWidth(DEFAULT_WIDTH)
     else
-        primaryText:ClearAllPoints()
-        primaryText:SetPoint("TOP", frame, "TOP", 0, -7)
-        primaryText:SetText(L.HUD_CURRENT_LABEL .. ": " .. currentStr)
-        secondaryText:SetText(L.HUD_CHAR_LABEL .. ": " .. charStr .. "  |  " .. L.HUD_TOTAL_LABEL .. ": " .. totalStr)
-        secondaryText:Show()
-        frame:SetHeight(46)
-    end
+        body:Show()
+        headerTitle:SetText(L.ADDON_TITLE)
 
-    local w1 = primaryText:GetStringWidth() or 100
-    local w2 = secondaryText:IsShown() and (secondaryText:GetStringWidth() or 0) or 0
-    frame:SetWidth(math.max(132, math.floor(math.max(w1, w2) + 28)))
+        if mode == "current" then
+            primaryLabel:SetText(L.HUD_CURRENT_LABEL)
+            primaryValue:SetText(currentStr)
+            secondaryLeft:Hide()
+            secondaryRight:Hide()
+            frame:SetHeight(HEADER_HEIGHT + 30)
+        elseif mode == "char" then
+            primaryLabel:SetText(L.HUD_CHAR_LABEL)
+            primaryValue:SetText(charStr)
+            secondaryLeft:Hide()
+            secondaryRight:Hide()
+            frame:SetHeight(HEADER_HEIGHT + 30)
+        elseif mode == "total" then
+            primaryLabel:SetText(L.HUD_TOTAL_LABEL)
+            primaryValue:SetText(totalStr)
+            secondaryLeft:Hide()
+            secondaryRight:Hide()
+            frame:SetHeight(HEADER_HEIGHT + 30)
+        elseif mode == "both" then
+            primaryLabel:SetText(L.HUD_CHAR_LABEL)
+            primaryValue:SetText(charStr)
+            secondaryLeft:SetText(L.HUD_TOTAL_LABEL .. ":")
+            secondaryRight:SetText("|cffffd100" .. totalStr .. "|r")
+            secondaryLeft:Show()
+            secondaryRight:Show()
+            frame:SetHeight(HEADER_HEIGHT + 48)
+        else
+            primaryLabel:SetText(L.HUD_CURRENT_LABEL)
+            primaryValue:SetText(currentStr)
+            secondaryLeft:SetText(L.HUD_CHAR_LABEL .. ": |cffffffff" .. charStr .. "|r")
+            secondaryRight:SetText(L.HUD_TOTAL_LABEL .. ": |cffffd100" .. totalStr .. "|r")
+            secondaryLeft:Show()
+            secondaryRight:Show()
+            frame:SetHeight(HEADER_HEIGHT + 48)
+        end
+
+        local row1W = (primaryLabel:GetStringWidth() or 60) + (primaryValue:GetStringWidth() or 30) + 38
+        local row2W = secondaryLeft:IsShown()
+            and ((secondaryLeft:GetStringWidth() or 0) + (secondaryRight:GetStringWidth() or 0) + 36)
+            or 0
+        frame:SetWidth(math.max(DEFAULT_WIDTH, math.floor(math.max(row1W, row2W))))
+    end
 
     if ScoopifyDB.active then
         frame:SetAlpha(1)
@@ -126,20 +324,26 @@ function UI:Flash(isRecord)
     flashToken = flashToken + 1
     local myToken = flashToken
 
-    if isRecord then
-        frame:SetBackdropBorderColor(unpack(BORDER_RECORD))
-        frame:SetBackdropColor(0.22, 0.16, 0.03, 0.92)
+    if body:IsShown() then
+        if isRecord then
+            flashGlow:SetColorTexture(1, 0.82, 0.1, 0.55)
+            primaryValue:SetTextColor(1, 0.96, 0.55)
+        else
+            local r, g, b = ns:HexToRGB(ScoopifyDB and ScoopifyDB.color)
+            flashGlow:SetColorTexture(r, g, b, 0.35)
+            primaryValue:SetTextColor(1, 0.92, 0.45)
+        end
+        flashGlow:Show()
     else
-        local r, g, b = ns:HexToRGB(ScoopifyDB and ScoopifyDB.color)
-        frame:SetBackdropBorderColor(r, g, b, 1)
-        frame:SetBackdropColor(r * 0.18, g * 0.18, b * 0.18, 0.9)
+        headerTitle:SetTextColor(1, 1, 0.65)
     end
 
     if C_Timer and C_Timer.After then
         C_Timer.After(isRecord and 0.65 or 0.25, function()
             if myToken ~= flashToken then return end
-            frame:SetBackdropBorderColor(unpack(BORDER_NORMAL))
-            frame:SetBackdropColor(0.06, 0.07, 0.1, 0.84)
+            flashGlow:Hide()
+            primaryValue:SetTextColor(1, 0.84, 0.12)
+            headerTitle:SetTextColor(1, 0.82, 0)
         end)
     end
 end
@@ -147,12 +351,12 @@ end
 frame:SetScript("OnDragStart", function(self)
     if not ScoopifyDB or not ScoopifyDB.showUI or ScoopifyDB.lockUI then return end
     self:StartMoving()
-    self:SetBackdropBorderColor(unpack(BORDER_DRAG))
+    dragBorder:Show()
 end)
 
 frame:SetScript("OnDragStop", function(self)
     self:StopMovingOrSizing()
-    self:SetBackdropBorderColor(unpack(BORDER_NORMAL))
+    dragBorder:Hide()
     if ScoopifyDB then
         local point, _, relativePoint, xOfs, yOfs = self:GetPoint()
         ScoopifyDB.uiPoint = point
@@ -242,3 +446,6 @@ frame:SetScript("OnLeave", function()
 end)
 
 UI.frame = frame
+UI.resetButton = resetBtn
+UI.settingsButton = settingsBtn
+UI.minimizeButton = minimizeBtn

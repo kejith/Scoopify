@@ -42,6 +42,9 @@ local L = {
     TT_HINT_MENU = "Right-Click: Open settings",
     TT_HINT_LOCK = "Shift + Right-Click: Lock / Unlock",
     TT_HINT_RESET_CURRENT = "Ctrl + Right-Click: Reset current counter",
+    BTN_TT_RESET = "Reset current counter (keeps character & account totals)",
+    BTN_TT_SETTINGS = "Open Scoopify settings",
+    BTN_TT_MINIMIZE = "Minimize / expand window",
 
     -- Detection labels
     DETECT_CLEU = "Combat Log (exact)",
@@ -174,6 +177,9 @@ if GetLocale and GetLocale() == "deDE" then
         TT_HINT_MENU = "Rechtsklick: Einstellungen \195\182ffnen",
         TT_HINT_LOCK = "Shift + Rechtsklick: Sperren / Entsperren",
         TT_HINT_RESET_CURRENT = "Strg + Rechtsklick: Aktuellen Counter zur\195\188cksetzen",
+        BTN_TT_RESET = "Aktuellen Counter zur\195\188cksetzen (Charakter- & Account-Gesamt bleiben erhalten)",
+        BTN_TT_SETTINGS = "Scoopify-Einstellungen \195\182ffnen",
+        BTN_TT_MINIMIZE = "Fenster minimieren / aufklappen",
 
         DETECT_CLEU = "Kampflog (exakt)",
         DETECT_UNIT_COMBAT = "Unit Combat",
