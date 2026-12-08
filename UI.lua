@@ -71,11 +71,18 @@ function UI:Update()
     frame:Show()
 
     local charData = ns:GetCharData()
+    local currentStr = ns:FormatNumber(charData.currentScoops)
     local charStr = ns:FormatNumber(charData.scoops)
     local totalStr = ns:FormatNumber(ScoopifyDB.totalScoops)
-    local mode = ScoopifyDB.displayMode or "both"
+    local mode = ScoopifyDB.displayMode or "all"
 
-    if mode == "char" then
+    if mode == "current" then
+        primaryText:ClearAllPoints()
+        primaryText:SetPoint("CENTER", frame, "CENTER", 0, 0)
+        primaryText:SetText(string.format(L.HUD_SCOOPS_SINGLE, currentStr))
+        secondaryText:Hide()
+        frame:SetHeight(34)
+    elseif mode == "char" then
         primaryText:ClearAllPoints()
         primaryText:SetPoint("CENTER", frame, "CENTER", 0, 0)
         primaryText:SetText(string.format(L.HUD_SCOOPS_SINGLE, charStr))
@@ -87,11 +94,18 @@ function UI:Update()
         primaryText:SetText(string.format(L.HUD_SCOOPS_SINGLE, totalStr))
         secondaryText:Hide()
         frame:SetHeight(34)
-    else
+    elseif mode == "both" then
         primaryText:ClearAllPoints()
         primaryText:SetPoint("TOP", frame, "TOP", 0, -7)
         primaryText:SetText(L.HUD_CHAR_LABEL .. ": " .. charStr)
         secondaryText:SetText(L.HUD_TOTAL_LABEL .. ": " .. totalStr)
+        secondaryText:Show()
+        frame:SetHeight(46)
+    else
+        primaryText:ClearAllPoints()
+        primaryText:SetPoint("TOP", frame, "TOP", 0, -7)
+        primaryText:SetText(L.HUD_CURRENT_LABEL .. ": " .. currentStr)
+        secondaryText:SetText(L.HUD_CHAR_LABEL .. ": " .. charStr .. "  |  " .. L.HUD_TOTAL_LABEL .. ": " .. totalStr)
         secondaryText:Show()
         frame:SetHeight(46)
     end
@@ -150,7 +164,9 @@ end)
 
 frame:SetScript("OnMouseUp", function(_, button)
     if button ~= "RightButton" then return end
-    if IsShiftKeyDown and IsShiftKeyDown() then
+    if IsControlKeyDown and IsControlKeyDown() then
+        ns:ResetCurrent()
+    elseif IsShiftKeyDown and IsShiftKeyDown() then
         if ScoopifyDB then
             ScoopifyDB.lockUI = not ScoopifyDB.lockUI
             ns:Print(ScoopifyDB.lockUI and L.HUD_LOCKED_MSG or L.HUD_UNLOCKED_MSG)
@@ -171,8 +187,11 @@ frame:SetScript("OnEnter", function(self)
     GameTooltip:AddLine(L.TT_HEADER, r, g, b)
     GameTooltip:AddLine(" ")
 
-    GameTooltip:AddDoubleLine(L.TT_THIS_CHAR .. " (" .. charData.name .. "):", ns:FormatNumber(charData.scoops), 1, 1, 1, 1, 0.82, 0)
+    GameTooltip:AddDoubleLine(L.TT_CURRENT .. ":", ns:FormatNumber(charData.currentScoops), 1, 1, 1, 0.3, 1, 0.5)
     GameTooltip:AddDoubleLine(L.TT_SESSION .. ":", ns:FormatNumber(ns.sessionScoops), 0.8, 0.8, 0.8, 1, 1, 1)
+    GameTooltip:AddLine(" ")
+
+    GameTooltip:AddDoubleLine(L.TT_THIS_CHAR .. " (" .. charData.name .. "):", ns:FormatNumber(charData.scoops), 1, 1, 1, 1, 0.82, 0)
     GameTooltip:AddDoubleLine(L.TT_CHAR_RECORD .. ":", ns:FormatNumber(charData.record), 0.8, 0.8, 0.8, 1, 1, 1)
 
     GameTooltip:AddLine(" ")
@@ -210,6 +229,7 @@ frame:SetScript("OnEnter", function(self)
     GameTooltip:AddLine(" ")
     GameTooltip:AddLine(ScoopifyDB.lockUI and L.TT_HINT_LOCKED or L.TT_HINT_MOVE, 0.6, 0.6, 0.6)
     GameTooltip:AddLine(L.TT_HINT_MENU, 0.6, 0.6, 0.6)
+    GameTooltip:AddLine(L.TT_HINT_RESET_CURRENT, 0.6, 0.6, 0.6)
     GameTooltip:AddLine(L.TT_HINT_LOCK, 0.6, 0.6, 0.6)
 
     GameTooltip:Show()

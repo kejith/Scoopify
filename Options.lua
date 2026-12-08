@@ -159,11 +159,14 @@ local function CreateRadioRow(parent, labelText, y, options, getFn, setFn)
     label:SetPoint("TOPLEFT", 16, y)
     label:SetText(labelText)
 
+    local cols = 3
     local buttons = {}
     for i, opt in ipairs(options) do
+        local col = (i - 1) % cols
+        local row = math.floor((i - 1) / cols)
         local cb = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
         cb:SetSize(22, 22)
-        cb:SetPoint("TOPLEFT", 16 + (i - 1) * 150, y - 18)
+        cb:SetPoint("TOPLEFT", 16 + col * 165, y - 18 - row * 24)
         cb.Text:SetFontObject("GameFontHighlightSmall")
         cb.Text:SetText(opt.text)
         cb.value = opt.value
@@ -183,7 +186,8 @@ local function CreateRadioRow(parent, labelText, y, options, getFn, setFn)
             cb:SetChecked(cb.value == current)
         end
     end
-    return y - 46
+    local rows = math.max(1, math.ceil(#options / cols))
+    return y - 22 - rows * 24
 end
 
 local function CreateSoundSelectorRow(parent, labelText, y, includeNone, getFn, setFn)
@@ -275,7 +279,7 @@ local function UpdateContentHeight()
     if not content then return end
     local poolH = poolContainer and poolContainer:GetHeight() or 120
     local customH = customContainer and customContainer:GetHeight() or 24
-    content:SetHeight(640 + poolH + customH)
+    content:SetHeight(670 + poolH + customH)
 end
 
 local function RebuildCustomSoundList()
@@ -353,6 +357,7 @@ function Options:RefreshSummary()
     local charData = ns:GetCharData()
     summaryText:SetText(string.format(
         L.SUMMARY_LINE,
+        ns:FormatNumber(charData.currentScoops),
         charData.name,
         ns:FormatNumber(charData.scoops),
         ns:FormatNumber(charData.record),
@@ -502,6 +507,8 @@ function Options:Init()
     y = y - 34
 
     y = CreateRadioRow(content, L.OPT_DISPLAY_MODE, y, {
+        { text = L.DISPLAY_ALL, value = "all" },
+        { text = L.DISPLAY_CURRENT, value = "current" },
         { text = L.DISPLAY_BOTH, value = "both" },
         { text = L.DISPLAY_CHAR, value = "char" },
         { text = L.DISPLAY_TOTAL, value = "total" },
@@ -626,9 +633,17 @@ function Options:Init()
     summaryText:SetJustifyH("LEFT")
     ry = ry - 28
 
+    local btnResetCurrent = CreateFrame("Button", nil, countersSectionAnchor, "UIPanelButtonTemplate")
+    btnResetCurrent:SetPoint("TOPLEFT", 16, ry)
+    btnResetCurrent:SetSize(145, 26)
+    btnResetCurrent:SetText(L.BTN_RESET_CURRENT)
+    btnResetCurrent:SetScript("OnClick", function()
+        ns:ResetCurrent()
+    end)
+
     local btnResetChar = CreateFrame("Button", nil, countersSectionAnchor, "UIPanelButtonTemplate")
-    btnResetChar:SetPoint("TOPLEFT", 16, ry)
-    btnResetChar:SetSize(150, 26)
+    btnResetChar:SetPoint("LEFT", btnResetCurrent, "RIGHT", 10, 0)
+    btnResetChar:SetSize(145, 26)
     btnResetChar:SetText(L.BTN_RESET_CHAR)
     btnResetChar:SetScript("OnClick", function()
         local charData = ns:GetCharData()
@@ -640,8 +655,8 @@ function Options:Init()
     end)
 
     local btnResetAll = CreateFrame("Button", nil, countersSectionAnchor, "UIPanelButtonTemplate")
-    btnResetAll:SetPoint("LEFT", btnResetChar, "RIGHT", 12, 0)
-    btnResetAll:SetSize(150, 26)
+    btnResetAll:SetPoint("LEFT", btnResetChar, "RIGHT", 10, 0)
+    btnResetAll:SetSize(155, 26)
     btnResetAll:SetText(L.BTN_RESET_ALL)
     btnResetAll:SetScript("OnClick", function()
         if StaticPopup_Show then

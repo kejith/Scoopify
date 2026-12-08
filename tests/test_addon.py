@@ -95,6 +95,7 @@ def make_env(locale="deDE", pre_db_lua=None, cleu_restricted=True):
     function UnitIsUnit() return _G.TEST_TARGET_IS_PLAYER end
     function UnitExists() return _G.TEST_TARGET_EXISTS end
     function IsShiftKeyDown() return false end
+    function IsControlKeyDown() return _G.TEST_CTRL_DOWN == true end
 
     function issecretvalue(v)
         return type(v) == "table" and v.__secret == true
@@ -295,16 +296,27 @@ def test_counters_and_resets():
     lua.execute("RunTimers()")
     assert db.totalScoops == 252
     assert db.characters["Alpha-Everlook"].scoops == 2
+    assert db.characters["Alpha-Everlook"].currentScoops == 2
     assert db.characters["Alpha-Everlook"].record == 2100
     assert db.recordPlayer == 2100
     assert db.recordChar == "Alpha"
     assert ns.sessionScoops == 2
+
+    # Reset current counter only: keeps both character total and account total!
+    ns.ResetCurrent(ns)
+    assert db.characters["Alpha-Everlook"].currentScoops == 0
+    assert ns.sessionScoops == 0
+    assert db.characters["Alpha-Everlook"].scoops == 2, "Char total must survive current reset"
+    assert db.characters["Alpha-Everlook"].record == 2100, "Char record must survive current reset"
+    assert db.totalScoops == 252, "Account total must survive current reset"
+    assert db.recordPlayer == 2100, "Account record must survive current reset"
 
     # Secret value amount should still count crit safely
     lua.execute('_G.TEST_TIME = 102.0; FireEvent("UNIT_COMBAT", "target", "WOUND", "CRITICAL", { __secret = true })')
     lua.execute("RunTimers()")
     assert db.totalScoops == 253
     assert db.characters["Alpha-Everlook"].scoops == 3
+    assert db.characters["Alpha-Everlook"].currentScoops == 1
 
     # Second character
     lua.execute('_G.TEST_CHAR_NAME = "Beta"; _G.TEST_CHAR_CLASS = "MAGE"; _G.TEST_TIME = 103.0')
@@ -439,11 +451,21 @@ def test_ui_options_and_slash():
     lua, ns = make_env(locale="deDE")
     db = lua.globals().ScoopifyDB
 
-    for mode in ("both", "char", "total"):
+    for mode in ("all", "current", "both", "char", "total"):
         db.displayMode = mode
         ns.UI.Update(ns.UI)
     lua.execute("ScoopifyCounterFrame._scripts.OnEnter(ScoopifyCounterFrame)")
     assert len(lua.globals().TEST_TOOLTIP_LINES) >= 8
+
+    # Ctrl+Right-Click on HUD resets current counter without touching totals
+    lua.execute('_G.TEST_TIME = 150.0; FireEvent("UNIT_COMBAT", "target", "WOUND", "CRITICAL", 450); RunTimers()')
+    assert db.characters["Alpha-Everlook"].currentScoops == 1
+    assert db.characters["Alpha-Everlook"].scoops == 1
+    assert db.totalScoops == 1
+    lua.execute('_G.TEST_CTRL_DOWN = true; ScoopifyCounterFrame._scripts.OnMouseUp(ScoopifyCounterFrame, "RightButton"); _G.TEST_CTRL_DOWN = false')
+    assert db.characters["Alpha-Everlook"].currentScoops == 0
+    assert db.characters["Alpha-Everlook"].scoops == 1
+    assert db.totalScoops == 1
 
     ns.Options.Open(ns.Options)
     assert lua.globals().TEST_OPENED_CAT == 42
@@ -463,10 +485,19 @@ def test_ui_options_and_slash():
     assert db.customSounds[1].name == "Oof Sound"
     slash("stats")
     slash("test")
+    # /scoop reset (bare) resets only current counter
+    lua.execute('_G.TEST_TIME = 151.0; FireEvent("UNIT_COMBAT", "target", "WOUND", "CRITICAL", 500); RunTimers()')
+    assert db.characters["Alpha-Everlook"].currentScoops == 1
+    assert db.totalScoops == 2
+    slash("reset")
+    assert db.characters["Alpha-Everlook"].currentScoops == 0
+    assert db.characters["Alpha-Everlook"].scoops == 2
+    assert db.totalScoops == 2
     slash("reset all")
     assert lua.globals().TEST_LAST_POPUP.name == "SCOOPIFY_CONFIRM_RESET_ALL"
     slash("reset all confirm")
     assert db.totalScoops == 0
+    assert db.characters["Alpha-Everlook"].currentScoops == 0
     print("PASS: test_ui_options_and_slash")
 
 

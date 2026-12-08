@@ -8,8 +8,8 @@ The addon speaks English and German and follows the language of the game client.
 
 ## Features
 
-- **Account-wide & per-character counters:** Tracks total scoops across all characters, per-character scoops, session scoops, and both character and account-wide highest crit records.
-- **Movable counter HUD:** Displays character and total scoops (configurable: `Char & Total`, `Character Only`, `Total Only`), flashes on crits (gold flash on new records), supports locking, and shows a class-colored character leaderboard on hover.
+- **Current, per-character & account-wide counters:** Tracks a resettable **Current** counter (persisted per character until you reset it), your lifetime **Character Total**, and your lifetime **Account Total**, along with character and account-wide highest crit records.
+- **Movable counter HUD:** Displays your current counter alongside character and account totals (configurable: `Current & Totals`, `Current Only`, `Char & Total`, `Character Only`, `Total Only`), flashes on crits (gold flash on new records), supports locking (`Shift + Right-Click`), quick current-counter reset (`Ctrl + Right-Click`), and shows a class-colored character leaderboard on hover.
 - **Flexible sound engine:**
   - **Single (Global):** Play one chosen sound for all characters.
   - **Random (Pool):** Randomly picks from your checked sound pool without playing the exact same sound twice in a row.
@@ -45,6 +45,7 @@ Both `/scoopify` and `/scoop` work:
 | `/scoop test` | Preview the active sound and HUD flash without incrementing counters |
 | `/scoop mode single\|random\|char` | Switch sound playback mode |
 | `/scoop addsound <file> [name]` | Register a custom file from `Scoopify\sounds\` or a SoundKit ID |
+| `/scoop reset` / `reset current` | Reset the current counter only (keeps character & account totals) |
 | `/scoop reset char` | Reset current character counter and record (keeps account total) |
 | `/scoop reset all` | Reset all counters and records across all characters (with confirmation) |
 

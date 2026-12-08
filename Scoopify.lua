@@ -1,7 +1,7 @@
 local addonName, ns = ...
 local L = ns.L
 
-ns.VERSION = "1.0.0"
+ns.VERSION = "1.1.0"
 ns.sessionScoops = 0
 
 local SOUND_THROTTLE = 0.1
@@ -13,7 +13,7 @@ local DEFAULTS = {
     chat = true,
     showUI = true,
     lockUI = false,
-    displayMode = "both", -- "both", "char", "total"
+    displayMode = "all", -- "all", "current", "both", "char", "total"
     color = "|cff00CCFF",
     uiPoint = "CENTER",
     uiRelativePoint = "CENTER",
@@ -182,6 +182,7 @@ function ns:GetCharData()
             name = name,
             realm = realm,
             classFile = nil,
+            currentScoops = 0,
             scoops = 0,
             record = 0,
             soundId = nil,
@@ -198,6 +199,7 @@ function ns:GetCharData()
             entry.classFile = classFile
         end
     end
+    entry.currentScoops = tonumber(entry.currentScoops) or 0
     entry.scoops = tonumber(entry.scoops) or 0
     entry.record = tonumber(entry.record) or 0
     if time then
@@ -239,8 +241,23 @@ function ns:NotifyVisuals()
     end
 end
 
+function ns:ResetCurrent()
+    local charData = self:GetCharData()
+    local previous = charData.currentScoops or 0
+    charData.currentScoops = 0
+    self.sessionScoops = 0
+    self:Print(string.format(
+        L.RESET_CURRENT_DONE,
+        self:FormatNumber(previous),
+        self:FormatNumber(charData.scoops),
+        self:FormatNumber(ScoopifyDB.totalScoops)
+    ))
+    self:NotifyVisuals()
+end
+
 function ns:ResetCharacter()
     local charData = self:GetCharData()
+    charData.currentScoops = 0
     charData.scoops = 0
     charData.record = 0
     self.sessionScoops = 0
@@ -256,6 +273,7 @@ function ns:ResetAll()
     self.sessionScoops = 0
     for _, charData in pairs(ScoopifyDB.characters) do
         if type(charData) == "table" then
+            charData.currentScoops = 0
             charData.scoops = 0
             charData.record = 0
         end
@@ -279,10 +297,14 @@ function ns:PrintStats()
     local holder = (ScoopifyDB.recordChar and ScoopifyDB.recordChar ~= "") and (" (" .. ScoopifyDB.recordChar .. ")") or ""
     self:Print(L.STATS_HEADER)
     print(string.format(
+        L.STATS_CURRENT,
+        self:FormatNumber(charData.currentScoops),
+        self:FormatNumber(self.sessionScoops)
+    ))
+    print(string.format(
         L.STATS_CHAR,
         charData.name,
         self:FormatNumber(charData.scoops),
-        self:FormatNumber(self.sessionScoops),
         self:FormatNumber(charData.record)
     ))
     print(string.format(
@@ -310,6 +332,7 @@ local function FlushMessages()
 
     ScoopifyDB.totalScoops = (ScoopifyDB.totalScoops or 0) + count
     charData.scoops = (charData.scoops or 0) + count
+    charData.currentScoops = (charData.currentScoops or 0) + count
     ns.sessionScoops = (ns.sessionScoops or 0) + count
 
     if ns.UI and ns.UI.Update then
@@ -340,6 +363,7 @@ local function FlushMessages()
         end
         local counterText = string.format(
             L.COUNTER_SUFFIX,
+            ns:FormatNumber(charData.currentScoops),
             ns:FormatNumber(charData.scoops),
             ns:FormatNumber(ScoopifyDB.totalScoops)
         )
@@ -545,7 +569,9 @@ SlashCmdList["SCOOPIFY"] = function(rawMsg)
         end
     elseif cmd == "reset" then
         local target = rest:lower()
-        if target == "char" then
+        if target == "" or target == "current" or target == "session" then
+            ns:ResetCurrent()
+        elseif target == "char" then
             ns:ResetCharacter()
         elseif target == "all confirm" then
             ns:ResetAll()
@@ -556,7 +582,7 @@ SlashCmdList["SCOOPIFY"] = function(rawMsg)
                 ns:ResetAll()
             end
         else
-            ns:Print("/scoop reset char | /scoop reset all")
+            ns:Print("/scoop reset [current | char | all]")
         end
     else
         ns:Print(L.HELP_HEADER)
