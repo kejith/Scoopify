@@ -192,8 +192,17 @@ def make_env(locale="deDE", pre_db_lua=None, cleu_restricted=True):
         function w:SetPushedAtlas(a) self._pushedAtlas = a end
         function w:SetHighlightAtlas(a) self._highlightAtlas = a end
         function w:SetNormalTexture(t) self._normalTex = t end
+        function w:SetDisabledTexture(t) self._disabledTex = MakeWidget("Texture", nil, self) end
+        function w:GetDisabledTexture() return self._disabledTex end
         function w:SetPushedTexture(t) self._pushedTex = t end
         function w:SetHighlightTexture(t) self._highlightTex = t end
+        function w:SetMotionScriptsWhileDisabled() end
+        function w:SetDesaturated(v) self._desat = v end
+        function w:SetEnabled(v) self._enabled = v end
+        function w:SetStatusBarTexture(t) self._barTex = t end
+        function w:SetStatusBarColor(...) self._barColor = { ... } end
+        function w:SetMinMaxValues(lo, hi) self._min = lo; self._max = hi end
+        function w:SetValue(v) self._val = v end
         function w:Show() self._shown = true; if self._scripts.OnShow then self._scripts.OnShow(self) end end
         function w:Hide() self._shown = false; if self._scripts.OnHide then self._scripts.OnHide(self) end end
         function w:IsShown() return self._shown end
@@ -494,41 +503,62 @@ def test_ui_options_and_slash():
     lua, ns = make_env(locale="deDE")
     db = lua.globals().ScoopifyDB
 
-    for mode in ("all", "split", "current", "both", "char", "total"):
-        db.displayMode = mode
-        for w, h in ((145, 46), (196, 56), (320, 44), (280, 110)):
-            ns.UI.frame.SetSize(ns.UI.frame, w, h)
+    # Test configurable HUD elements & responsive widths
+    for cfg in (
+        {"showCurrent": True, "showDamageBar": True, "showHealBar": True, "showRecords": True, "showCharTotal": True, "showAccountTotal": True},
+        {"showCurrent": True, "showDamageBar": False, "showHealBar": False, "showRecords": False, "showCharTotal": True, "showAccountTotal": True},
+        {"showCurrent": False, "showDamageBar": False, "showHealBar": False, "showRecords": False, "showCharTotal": False, "showAccountTotal": False},
+    ):
+        for k, v in cfg.items():
+            db[k] = v
+        for w in (170, 240, 340):
+            ns.UI.frame.SetWidth(ns.UI.frame, w)
             ns.UI.Layout(ns.UI)
         ns.UI.Update(ns.UI)
 
-    # Interactive resize handle saves width & height and hides when locked
-    db.displayMode = "all"
+    # Restore defaults & verify element visibility
+    db.showCurrent = True
+    db.showDamageBar = True
+    db.showHealBar = True
+    db.showRecords = False
+    db.showCharTotal = True
+    db.showAccountTotal = True
     db.lockUI = False
     ns.UI.Update(ns.UI)
+    assert ns.UI.damageBar.IsShown(ns.UI.damageBar) is True
+    assert ns.UI.healBar.IsShown(ns.UI.healBar) is True
+
+    # Interactive horizontal resize saves width and hides grip when locked
     assert ns.UI.resizeButton.IsShown(ns.UI.resizeButton) is True
     ns.UI.resizeButton._scripts["OnMouseDown"](ns.UI.resizeButton, "LeftButton")
-    ns.UI.frame.SetSize(ns.UI.frame, 260, 84)
+    ns.UI.frame.SetWidth(ns.UI.frame, 280)
     ns.UI.resizeButton._scripts["OnMouseUp"](ns.UI.resizeButton)
-    assert db.uiWidth == 260 and db.uiHeight == 84
+    assert db.uiWidth == 280
 
     db.lockUI = True
     ns.UI.Update(ns.UI)
     assert ns.UI.resizeButton.IsShown(ns.UI.resizeButton) is False
     db.lockUI = False
     ns.UI.Update(ns.UI)
-    # Header buttons: minimize toggle, settings open, and reset current
+
+    # Header buttons: toggle active, settings open, close, and reset current
     lua.execute("ScoopifyCounterFrame._scripts.OnEnter(ScoopifyCounterFrame)")
     assert len(lua.globals().TEST_TOOLTIP_LINES) >= 8
 
-    ns.UI.minimizeButton._scripts["OnClick"](ns.UI.minimizeButton)
-    assert db.minimized is True
-    ns.UI.Flash(ns.UI, False)
-    ns.UI.minimizeButton._scripts["OnClick"](ns.UI.minimizeButton)
-    assert db.minimized is False
-    ns.UI.Flash(ns.UI, True)
+    ns.UI.toggleButton._scripts["OnClick"](ns.UI.toggleButton)
+    assert db.active is False
+    ns.UI.toggleButton._scripts["OnClick"](ns.UI.toggleButton)
+    assert db.active is True
+    ns.UI.Flash(ns.UI, True, "damage")
+    ns.UI.Flash(ns.UI, False, "heal")
 
     ns.UI.settingsButton._scripts["OnClick"](ns.UI.settingsButton)
     assert lua.globals().TEST_OPENED_CAT == 42
+
+    ns.UI.closeButton._scripts["OnClick"](ns.UI.closeButton)
+    assert db.showUI is False
+    db.showUI = True
+    ns.UI.Update(ns.UI)
 
     # Header reset button resets current counter without touching totals
     lua.execute('_G.TEST_TIME = 150.0; FireEvent("UNIT_COMBAT", "target", "WOUND", "CRITICAL", 450); RunTimers()')

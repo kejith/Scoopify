@@ -1,7 +1,7 @@
 local addonName, ns = ...
 local L = ns.L
 
-ns.VERSION = "1.4.0"
+ns.VERSION = "1.5.0"
 ns.sessionScoops = 0
 
 local SOUND_THROTTLE = 0.1
@@ -17,14 +17,18 @@ local DEFAULTS = {
     minimized = false,
     trackDamage = true,
     trackHeal = true,
-    displayMode = "all", -- "all", "split", "current", "both", "char", "total"
+    showCurrent = true,
+    showDamageBar = true,
+    showHealBar = true,
+    showRecords = false,
+    showCharTotal = true,
+    showAccountTotal = true,
     color = "|cff00CCFF",
     uiPoint = "CENTER",
     uiRelativePoint = "CENTER",
     uiX = 0,
     uiY = 150,
-    uiWidth = 196,
-    uiHeight = 56,
+    uiWidth = 240,
     channel = "Master", -- "Master", "SFX", "Dialog"
     soundMode = "single", -- "single", "random", "per_char"
     soundId = "scoops_classic",

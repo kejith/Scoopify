@@ -5,16 +5,23 @@ local UI = {}
 ns.UI = UI
 
 local ICON_PATH = "Interface\\AddOns\\" .. addonName .. "\\Media\\Icon"
-local MIN_WIDTH, MAX_WIDTH = 136, 460
-local MIN_HEIGHT, MAX_HEIGHT = 42, 180
-local DEFAULT_WIDTH, DEFAULT_HEIGHT = 196, 56
+local MIN_WIDTH, MAX_WIDTH, DEFAULT_WIDTH = 164, 420, 240
+local PAD = 8
+local TITLE_HEIGHT = 20
+local BAR_HEIGHT = 18
+local BAR_GAP = 2
+local FOOTER_HEIGHT = 18
 
-local BORDER_NORMAL = { 0.42, 0.34, 0.18, 0.85 }
-local BORDER_ACTIVE = { 1, 0.82, 0, 1 }
-
-local function HasAtlas(name)
-    return C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(name) ~= nil
-end
+local TEXTURE = {
+    bar = "Interface\\TargetingFrame\\UI-StatusBar",
+    play = "Interface\\Buttons\\UI-SpellbookIcon-NextPage-Up",
+    pause = "Interface\\TimeManager\\PauseButton",
+    reset = "Interface\\TimeManager\\ResetButton",
+    settings = "Interface\\Buttons\\UI-GuildButton-PublicNote-Up",
+    highlight = "Interface\\Buttons\\UI-Common-MouseHilight",
+    damageIcon = "Interface\\Icons\\ability_criticalstrike",
+    healIcon = "Interface\\Icons\\spell_holy_flashheal",
+}
 
 local function Clamp(v, lo, hi)
     if v < lo then return lo end
@@ -22,62 +29,54 @@ local function Clamp(v, lo, hi)
     return v
 end
 
-local frame = CreateFrame("Frame", "ScoopifyCounterFrame", UIParent, "BackdropTemplate")
-frame:SetSize(DEFAULT_WIDTH, DEFAULT_HEIGHT)
+-- GoldPerHour-style native WoW tooltip window frame
+local modernBorder = TooltipBackdropTemplateMixin ~= nil
+local frame = CreateFrame("Frame", "ScoopifyCounterFrame", UIParent,
+    modernBorder and "TooltipBackdropTemplate" or "BackdropTemplate")
+frame:SetSize(DEFAULT_WIDTH, 96)
 frame:SetPoint("CENTER", 0, 150)
+frame:SetClampedToScreen(true)
 frame:SetMovable(true)
 frame:SetResizable(true)
 if frame.SetResizeBounds then
-    frame:SetResizeBounds(MIN_WIDTH, MIN_HEIGHT, MAX_WIDTH, MAX_HEIGHT)
+    frame:SetResizeBounds(MIN_WIDTH, 32, MAX_WIDTH, 220)
 elseif frame.SetMinResize and frame.SetMaxResize then
-    frame:SetMinResize(MIN_WIDTH, MIN_HEIGHT)
-    frame:SetMaxResize(MAX_WIDTH, MAX_HEIGHT)
+    frame:SetMinResize(MIN_WIDTH, 32)
+    frame:SetMaxResize(MAX_WIDTH, 220)
 end
 frame:EnableMouse(true)
 frame:RegisterForDrag("LeftButton")
-frame:SetClampedToScreen(true)
 
--- Flat solid dark Warcraft frame (no gradient) with crisp bronze-gold 1px border
-frame:SetBackdrop({
-    bgFile = "Interface\\Buttons\\WHITE8X8",
-    edgeFile = "Interface\\Buttons\\WHITE8X8",
-    edgeSize = 1,
-})
-frame:SetBackdropColor(0.06, 0.06, 0.07, 0.84)
-frame:SetBackdropBorderColor(unpack(BORDER_NORMAL))
-
--- Flat solid header strip + crisp gold divider line
-local headerBg = frame:CreateTexture(nil, "BACKGROUND", nil, 1)
-headerBg:SetPoint("TOPLEFT", frame, "TOPLEFT", 1, -1)
-headerBg:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -1, -1)
-headerBg:SetHeight(22)
-headerBg:SetColorTexture(0.03, 0.03, 0.04, 0.9)
-
-local headerLine = frame:CreateTexture(nil, "BORDER")
-headerLine:SetPoint("TOPLEFT", headerBg, "BOTTOMLEFT", 0, 0)
-headerLine:SetPoint("TOPRIGHT", headerBg, "BOTTOMRIGHT", 0, 0)
-headerLine:SetHeight(1)
-headerLine:SetColorTexture(0.82, 0.65, 0.18, 0.72)
-
--- Header icon & title
-local headerIcon = frame:CreateTexture(nil, "OVERLAY")
-headerIcon:SetSize(14, 14)
-headerIcon:SetPoint("LEFT", headerBg, "LEFT", 5, 0)
-headerIcon:SetTexture(ICON_PATH)
-headerIcon:SetTexCoord(0.06, 0.94, 0.06, 0.94)
-
-local headerTitle = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-headerTitle:SetPoint("LEFT", headerIcon, "RIGHT", 4, 0)
-headerTitle:SetJustifyH("LEFT")
-if headerTitle.SetWordWrap then
-    headerTitle:SetWordWrap(false)
+if not modernBorder and frame.SetBackdrop then
+    frame:SetBackdrop({
+        bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
+        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+        edgeSize = 12,
+        insets = { left = 3, right = 3, top = 3, bottom = 3 },
+    })
 end
-local baseFont = headerTitle:GetFont()
-if baseFont then
-    headerTitle:SetFont(baseFont, 12, "OUTLINE")
+if frame.SetBackdropColor then
+    frame:SetBackdropColor(0.03, 0.03, 0.03, 0.88)
 end
-headerTitle:SetText(L.ADDON_TITLE)
-headerTitle:SetTextColor(1, 0.82, 0)
+
+-- Title bar (exact GoldPerHour proportions and warm golden hairline)
+local titleBar = frame:CreateTexture(nil, "ARTWORK", nil, -2)
+titleBar:SetPoint("TOPLEFT", 3, -3)
+titleBar:SetPoint("TOPRIGHT", -3, -3)
+titleBar:SetHeight(TITLE_HEIGHT)
+titleBar:SetColorTexture(0, 0, 0, 0.45)
+
+local titleLine = frame:CreateTexture(nil, "ARTWORK", nil, -1)
+titleLine:SetPoint("TOPLEFT", titleBar, "BOTTOMLEFT")
+titleLine:SetPoint("TOPRIGHT", titleBar, "BOTTOMRIGHT")
+titleLine:SetHeight(1)
+titleLine:SetColorTexture(1, 0.82, 0, 0.25)
+
+local titleIcon = frame:CreateTexture(nil, "OVERLAY")
+titleIcon:SetSize(14, 14)
+titleIcon:SetPoint("LEFT", titleBar, "LEFT", 4, 0)
+titleIcon:SetTexture(ICON_PATH)
+titleIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 
 local function AttachButtonTooltip(btn, text)
     btn:SetScript("OnEnter", function(self)
@@ -91,239 +90,187 @@ local function AttachButtonTooltip(btn, text)
     end)
 end
 
--- Button 1 (rightmost): Collapse / Expand
-local minimizeBtn = CreateFrame("Button", nil, frame)
-minimizeBtn:SetSize(15, 16)
-minimizeBtn:SetPoint("RIGHT", headerBg, "RIGHT", -3, 0)
-minimizeBtn:SetFrameLevel(frame:GetFrameLevel() + 3)
-
-local function UpdateMinimizeButtonArt(isMinimized)
-    local normalAtlas = isMinimized and "ui-questtrackerbutton-expand-all" or "ui-questtrackerbutton-collapse-all"
-    local pushedAtlas = isMinimized and "ui-questtrackerbutton-expand-all-pressed" or "ui-questtrackerbutton-collapse-all-pressed"
-    if minimizeBtn.SetNormalAtlas and HasAtlas(normalAtlas) then
-        minimizeBtn:SetNormalAtlas(normalAtlas)
-        minimizeBtn:SetPushedAtlas(pushedAtlas)
-        if HasAtlas("ui-questtrackerbutton-red-highlight") then
-            minimizeBtn:SetHighlightAtlas("ui-questtrackerbutton-red-highlight", "ADD")
-        end
-    else
-        minimizeBtn:SetNormalTexture(isMinimized and "Interface\\Buttons\\UI-PlusButton-Up" or "Interface\\Buttons\\UI-MinusButton-Up")
-        minimizeBtn:SetPushedTexture(isMinimized and "Interface\\Buttons\\UI-PlusButton-Down" or "Interface\\Buttons\\UI-MinusButton-Down")
-        minimizeBtn:SetHighlightTexture("Interface\\Buttons\\UI-PlusButton-Hilight", "ADD")
+local function IconButton(texture)
+    local button = CreateFrame("Button", nil, frame)
+    button:SetSize(18, 18)
+    button:SetNormalTexture(texture)
+    button:SetDisabledTexture(texture)
+    button:SetHighlightTexture(TEXTURE.highlight, "ADD")
+    if button.SetMotionScriptsWhileDisabled then
+        button:SetMotionScriptsWhileDisabled(true)
     end
+    local disabled = button.GetDisabledTexture and button:GetDisabledTexture()
+    if disabled then
+        if disabled.SetDesaturated then disabled:SetDesaturated(true) end
+        disabled:SetAlpha(0.35)
+    end
+    button:SetFrameLevel(frame:GetFrameLevel() + 2)
+    return button
 end
-UpdateMinimizeButtonArt(false)
-AttachButtonTooltip(minimizeBtn, L.BTN_TT_MINIMIZE)
-minimizeBtn:SetScript("OnClick", function()
+
+-- Right-side controls matching GoldPerHour: [Settings] [Pause/Play] [Reset] [Close]
+local closeButton = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
+closeButton:SetSize(18, 18)
+closeButton:SetPoint("RIGHT", titleBar, "RIGHT", -1, 0)
+closeButton:SetFrameLevel(frame:GetFrameLevel() + 2)
+AttachButtonTooltip(closeButton, L.BTN_TT_CLOSE)
+closeButton:SetScript("OnClick", function()
     if not ScoopifyDB then return end
-    ScoopifyDB.minimized = not ScoopifyDB.minimized
-    UI:Update()
+    ScoopifyDB.showUI = false
+    ns:Print(L.HUD_CLOSE_HINT)
+    ns:NotifyVisuals()
 end)
 
--- Button 2: Settings gear
-local settingsBtn = CreateFrame("Button", nil, frame)
-settingsBtn:SetSize(17, 17)
-settingsBtn:SetPoint("RIGHT", minimizeBtn, "LEFT", -2, 0)
-settingsBtn:SetFrameLevel(frame:GetFrameLevel() + 3)
-if settingsBtn.SetNormalAtlas and HasAtlas("common-dropdown-a-button-settings-shadowless") then
-    settingsBtn:SetNormalAtlas("common-dropdown-a-button-settings-shadowless")
-    if HasAtlas("common-dropdown-a-button-settings-pressed-shadowless") then
-        settingsBtn:SetPushedAtlas("common-dropdown-a-button-settings-pressed-shadowless")
-    end
-    if HasAtlas("common-dropdown-a-button-settings-hover-shadowless") then
-        settingsBtn:SetHighlightAtlas("common-dropdown-a-button-settings-hover-shadowless")
-    end
-else
-    settingsBtn:SetNormalTexture("Interface\\Buttons\\UI-OptionsButton")
-    settingsBtn:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
-end
-AttachButtonTooltip(settingsBtn, L.BTN_TT_SETTINGS)
-settingsBtn:SetScript("OnClick", function()
+local resetButton = IconButton(TEXTURE.reset)
+resetButton:SetPoint("RIGHT", closeButton, "LEFT", -1, 0)
+AttachButtonTooltip(resetButton, L.BTN_TT_RESET)
+resetButton:SetScript("OnClick", function()
+    ns:ResetCurrent()
+end)
+
+local toggleButton = IconButton(TEXTURE.pause)
+toggleButton:SetPoint("RIGHT", resetButton, "LEFT", 0, 0)
+AttachButtonTooltip(toggleButton, L.BTN_TT_TOGGLE)
+toggleButton:SetScript("OnClick", function()
+    if not ScoopifyDB then return end
+    ScoopifyDB.active = not ScoopifyDB.active
+    ns:Print(ScoopifyDB.active and L.ENABLED_MSG or L.DISABLED_MSG)
+    ns:NotifyVisuals()
+end)
+
+local settingsButton = IconButton(TEXTURE.settings)
+settingsButton:SetSize(15, 15)
+settingsButton:SetPoint("RIGHT", toggleButton, "LEFT", -2, 0)
+AttachButtonTooltip(settingsButton, L.BTN_TT_SETTINGS)
+settingsButton:SetScript("OnClick", function()
     if ns.Options and ns.Options.Open then
         ns.Options:Open()
     end
 end)
 
--- Button 3: Reset Current counter
-local resetBtn = CreateFrame("Button", nil, frame)
-resetBtn:SetSize(17, 17)
-resetBtn:SetPoint("RIGHT", settingsBtn, "LEFT", -2, 0)
-resetBtn:SetFrameLevel(frame:GetFrameLevel() + 3)
-if resetBtn.SetNormalAtlas and HasAtlas("common-dropdown-a-button-shadowless") then
-    resetBtn:SetNormalAtlas("common-dropdown-a-button-shadowless")
-    if HasAtlas("common-dropdown-a-button-pressed") then
-        resetBtn:SetPushedAtlas("common-dropdown-a-button-pressed")
-    end
-    if HasAtlas("common-dropdown-a-button-hover") then
-        resetBtn:SetHighlightAtlas("common-dropdown-a-button-hover")
-    end
-    local icon = resetBtn:CreateTexture(nil, "OVERLAY")
-    icon:SetSize(10, 10)
-    icon:SetPoint("CENTER", 0, 0)
-    if icon.SetAtlas and HasAtlas("common-icon-undo") then
-        icon:SetAtlas("common-icon-undo", false)
-        icon:SetVertexColor(1, 0.82, 0, 0.95)
-    else
-        icon:SetTexture("Interface\\TimeManager\\ResetButton")
-    end
-else
-    resetBtn:SetNormalTexture("Interface\\TimeManager\\ResetButton")
-    resetBtn:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+local titleText = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+titleText:SetPoint("LEFT", titleIcon, "RIGHT", 4, 0)
+titleText:SetPoint("RIGHT", settingsButton, "LEFT", -4, 0)
+titleText:SetJustifyH("LEFT")
+if titleText.SetWordWrap then titleText:SetWordWrap(false) end
+titleText:SetText(L.ADDON_TITLE)
+
+-- Subtle additive crit flash overlay inside the frame
+local flashOverlay = frame:CreateTexture(nil, "ARTWORK", nil, 3)
+flashOverlay:SetPoint("TOPLEFT", titleLine, "BOTTOMLEFT", 0, 0)
+flashOverlay:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -3, 3)
+flashOverlay:SetColorTexture(1, 0.82, 0, 0)
+flashOverlay:SetBlendMode("ADD")
+flashOverlay:Hide()
+
+-- Section 1: Big Current Counter headline (GoldPerHour style)
+local bigCountText = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
+bigCountText:SetJustifyH("LEFT")
+
+local bigCountLabel = frame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+bigCountLabel:SetPoint("BOTTOMLEFT", bigCountText, "BOTTOMRIGHT", 5, 1)
+bigCountLabel:SetText(L.HUD_CURRENT_LABEL)
+
+local pausedSubtext = frame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+pausedSubtext:SetJustifyH("RIGHT")
+pausedSubtext:SetText(L.HUD_PAUSED_HINT)
+pausedSubtext:Hide()
+
+-- Section 2: Dynamic Damage & Heal StatusBars (exact GoldPerHour bar design)
+local function CreateCategoryBar(iconPath, colorR, colorG, colorB, labelText)
+    local bar = CreateFrame("StatusBar", nil, frame)
+    bar:SetHeight(BAR_HEIGHT)
+    bar:SetStatusBarTexture(TEXTURE.bar)
+    bar:SetStatusBarColor(colorR, colorG, colorB, 0.9)
+    bar:SetMinMaxValues(0, 1)
+    bar:SetValue(0)
+
+    local bg = bar:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    bg:SetColorTexture(1, 1, 1, 0.06)
+
+    local icon = bar:CreateTexture(nil, "OVERLAY")
+    icon:SetSize(BAR_HEIGHT, BAR_HEIGHT)
+    icon:SetPoint("LEFT")
+    icon:SetTexture(iconPath)
+    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+
+    local name = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    name:SetPoint("LEFT", icon, "RIGHT", 4, 0)
+    name:SetText(labelText)
+    bar.nameText = name
+
+    local amount = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    amount:SetPoint("RIGHT", -4, 0)
+    amount:SetJustifyH("RIGHT")
+    bar.amountText = amount
+
+    bar:Hide()
+    return bar
 end
-AttachButtonTooltip(resetBtn, L.BTN_TT_RESET)
-resetBtn:SetScript("OnClick", function()
-    ns:ResetCurrent()
-end)
 
-headerTitle:SetPoint("RIGHT", resetBtn, "LEFT", -4, 0)
+local damageBar = CreateCategoryBar(TEXTURE.damageIcon, 0.90, 0.48, 0.16, L.HUD_DAMAGE_FULL)
+local healBar = CreateCategoryBar(TEXTURE.healIcon, 0.22, 0.78, 0.42, L.HUD_HEAL_FULL)
 
--- Body container
-local body = CreateFrame("Frame", nil, frame)
-body:SetPoint("TOPLEFT", headerLine, "BOTTOMLEFT", 0, 0)
-body:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -1, 1)
+-- Section 3: Optional Crit Records row
+local recordsLeft = frame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+recordsLeft:SetJustifyH("LEFT")
+recordsLeft:Hide()
 
--- Flat solid split bars (used in "split" mode)
-local primaryRowBg = body:CreateTexture(nil, "BACKGROUND", nil, 1)
-primaryRowBg:SetColorTexture(0.78, 0.42, 0.12, 0.22)
-primaryRowBg:Hide()
+local recordsRight = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+recordsRight:SetJustifyH("RIGHT")
+recordsRight:Hide()
 
-local primaryRowAccent = body:CreateTexture(nil, "BACKGROUND", nil, 2)
-primaryRowAccent:SetWidth(2)
-primaryRowAccent:SetColorTexture(1, 0.65, 0.25, 0.9)
-primaryRowAccent:Hide()
+-- Section 4: GoldPerHour-style footer strip with thin gold separator
+local footerLine = frame:CreateTexture(nil, "ARTWORK")
+footerLine:SetHeight(1)
+footerLine:SetColorTexture(1, 0.82, 0, 0.18)
 
-local secondRowBg = body:CreateTexture(nil, "BACKGROUND", nil, 1)
-secondRowBg:SetColorTexture(0.16, 0.68, 0.36, 0.22)
-secondRowBg:Hide()
+local footerLeft = frame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+footerLeft:SetPoint("BOTTOMLEFT", PAD, 5)
+footerLeft:SetJustifyH("LEFT")
 
-local secondRowAccent = body:CreateTexture(nil, "BACKGROUND", nil, 2)
-secondRowAccent:SetWidth(2)
-secondRowAccent:SetColorTexture(0.3, 0.9, 0.55, 0.9)
-secondRowAccent:Hide()
+local footerRight = frame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+footerRight:SetPoint("BOTTOMRIGHT", -PAD, 5)
+footerRight:SetJustifyH("RIGHT")
 
--- Additive crit flash overlays
-local flashGlow = body:CreateTexture(nil, "ARTWORK", nil, 2)
-flashGlow:SetAllPoints(body)
-flashGlow:SetColorTexture(1, 0.82, 0, 0)
-flashGlow:SetBlendMode("ADD")
-flashGlow:Hide()
-
-local flashGlowHeal = body:CreateTexture(nil, "ARTWORK", nil, 2)
-flashGlowHeal:SetAllPoints(secondRowBg)
-flashGlowHeal:SetColorTexture(0.2, 0.9, 0.45, 0)
-flashGlowHeal:SetBlendMode("ADD")
-flashGlowHeal:Hide()
-
--- Bar texts ("split" mode)
-local primaryLabel = body:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-primaryLabel:SetJustifyH("LEFT")
-primaryLabel:SetTextColor(1, 0.78, 0.45)
-primaryLabel:Hide()
-
-local primaryValue = body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-primaryValue:SetJustifyH("RIGHT")
-primaryValue:SetTextColor(1, 0.84, 0.12)
-primaryValue:Hide()
-
-local secondLabel = body:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-secondLabel:SetJustifyH("LEFT")
-secondLabel:SetTextColor(0.6, 0.95, 0.72)
-secondLabel:Hide()
-
-local secondValue = body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-secondValue:SetJustifyH("RIGHT")
-secondValue:SetTextColor(0.35, 0.95, 0.55)
-secondValue:Hide()
-
--- Compact row 1 (DMG / HEAL in "all" mode)
-local splitLeft = body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-splitLeft:SetJustifyH("LEFT")
-splitLeft:Hide()
-
-local splitRight = body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-splitRight:SetJustifyH("RIGHT")
-splitRight:Hide()
-
--- Totals row (Char / Gesamt)
-local secondaryLeft = body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-secondaryLeft:SetJustifyH("LEFT")
-secondaryLeft:SetTextColor(0.84, 0.8, 0.72)
-
-local secondaryRight = body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-secondaryRight:SetJustifyH("RIGHT")
-secondaryRight:SetTextColor(0.84, 0.8, 0.72)
-
--- Native bottom-right resize handle
-local resizeBtn = CreateFrame("Button", nil, frame)
-resizeBtn:SetSize(14, 14)
-resizeBtn:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -1, 1)
-resizeBtn:SetFrameLevel(frame:GetFrameLevel() + 4)
-resizeBtn:SetAlpha(0.65)
-if resizeBtn.SetNormalAtlas and HasAtlas("damagemeters-scalehandle") then
-    resizeBtn:SetNormalAtlas("damagemeters-scalehandle")
-    if HasAtlas("damagemeters-scalehandle-hover") then
-        resizeBtn:SetHighlightAtlas("damagemeters-scalehandle-hover")
-    end
-    if HasAtlas("damagemeters-scalehandle-pressed") then
-        resizeBtn:SetPushedAtlas("damagemeters-scalehandle-pressed")
-    end
-else
-    resizeBtn:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
-    resizeBtn:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
-    resizeBtn:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
-end
+-- Subtle bottom-right horizontal resize grip (hidden when locked)
+local resizeButton = CreateFrame("Button", nil, frame)
+resizeButton:SetSize(12, 12)
+resizeButton:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -2, 2)
+resizeButton:SetFrameLevel(frame:GetFrameLevel() + 4)
+resizeButton:SetAlpha(0.45)
+resizeButton:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+resizeButton:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+resizeButton:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
 
 local isResizing = false
 local flashToken = 0
 
-local function IsHeaderOnlyMode()
-    if not ScoopifyDB then return false end
-    local mode = ScoopifyDB.displayMode or "all"
-    return (ScoopifyDB.minimized and true or false)
-        or mode == "current"
-        or mode == "char"
-        or mode == "total"
-end
-
-resizeBtn:SetScript("OnEnter", function(self)
-    self:SetAlpha(1)
+resizeButton:SetScript("OnEnter", function(self) self:SetAlpha(1) end)
+resizeButton:SetScript("OnLeave", function(self)
+    if not isResizing then self:SetAlpha(0.45) end
 end)
-resizeBtn:SetScript("OnLeave", function(self)
-    if not isResizing then
-        self:SetAlpha(0.65)
-    end
-end)
-resizeBtn:SetScript("OnMouseDown", function(_, button)
+resizeButton:SetScript("OnMouseDown", function(_, button)
     if button ~= "LeftButton" then return end
     if not ScoopifyDB or ScoopifyDB.lockUI then return end
     isResizing = true
-    frame:SetBackdropBorderColor(unpack(BORDER_ACTIVE))
-    local direction = IsHeaderOnlyMode() and "RIGHT" or "BOTTOMRIGHT"
     if frame.StartSizing then
-        frame:StartSizing(direction)
+        frame:StartSizing("RIGHT")
     end
 end)
-resizeBtn:SetScript("OnMouseUp", function()
+resizeButton:SetScript("OnMouseUp", function()
     if not isResizing then return end
     isResizing = false
-    resizeBtn:SetAlpha(0.65)
-    frame:SetBackdropBorderColor(unpack(BORDER_NORMAL))
+    resizeButton:SetAlpha(0.45)
     if frame.StopMovingOrSizing then
         frame:StopMovingOrSizing()
     end
     if ScoopifyDB then
         ScoopifyDB.uiWidth = math.floor(Clamp(frame:GetWidth() or DEFAULT_WIDTH, MIN_WIDTH, MAX_WIDTH) + 0.5)
-        if not IsHeaderOnlyMode() then
-            ScoopifyDB.uiHeight = math.floor(Clamp(frame:GetHeight() or DEFAULT_HEIGHT, MIN_HEIGHT, MAX_HEIGHT) + 0.5)
-        end
     end
     UI:Layout()
 end)
-
-local function SetSizedFont(fs, size, flags)
-    if not baseFont then return end
-    fs:SetFont(baseFont, size, flags or "")
-end
 
 local function GetClassColorHex(classFile)
     if classFile and RAID_CLASS_COLORS and RAID_CLASS_COLORS[classFile] then
@@ -346,222 +293,178 @@ function UI:ApplyPosition()
         )
     end
     local w = Clamp(tonumber(ScoopifyDB.uiWidth) or DEFAULT_WIDTH, MIN_WIDTH, MAX_WIDTH)
-    local h = Clamp(tonumber(ScoopifyDB.uiHeight) or DEFAULT_HEIGHT, MIN_HEIGHT, MAX_HEIGHT)
-    frame:SetSize(w, h)
+    frame:SetWidth(w)
 end
 
--- Responsive layout based on live frame width & height
 function UI:Layout()
     if not ScoopifyDB or not frame:IsShown() then return end
 
     local charData = ns:GetCharData()
-    local currentStr = ns:FormatNumber(charData.currentScoops)
-    local curDmgStr = ns:FormatNumber(charData.currentDamageScoops)
-    local curHealStr = ns:FormatNumber(charData.currentHealScoops)
-    local charStr = ns:FormatNumber(charData.scoops)
-    local totalStr = ns:FormatNumber(ScoopifyDB.totalScoops)
-    local mode = ScoopifyDB.displayMode or "all"
-    local headerOnly = IsHeaderOnlyMode()
+    local currentCount = charData.currentScoops or 0
+    local curDmg = charData.currentDamageScoops or 0
+    local curHeal = charData.currentHealScoops or 0
+    local charTotal = charData.scoops or 0
+    local accTotal = ScoopifyDB.totalScoops or 0
 
-    local w = frame:GetWidth() or DEFAULT_WIDTH
-    local h = frame:GetHeight() or DEFAULT_HEIGHT
+    local w = Clamp(frame:GetWidth() or DEFAULT_WIDTH, MIN_WIDTH, MAX_WIDTH)
+    local narrow = w < 190
 
-    -- Header sizing responds smoothly when window is tall
-    local headerH = headerOnly and 22 or Clamp(math.floor(h * 0.32), 20, 26)
-    headerBg:SetHeight(headerH)
-    local iconSz = Clamp(headerH - 8, 12, 16)
-    headerIcon:SetSize(iconSz, iconSz)
-    local btnSz = Clamp(headerH - 5, 15, 18)
-    settingsBtn:SetSize(btnSz, btnSz)
-    resetBtn:SetSize(btnSz, btnSz)
-    minimizeBtn:SetSize(btnSz - 2, btnSz - 1)
+    -- Title icon & toggle button state (matching GoldPerHour active/paused feedback)
+    if titleIcon.SetDesaturated then
+        titleIcon:SetDesaturated(not ScoopifyDB.active)
+    end
+    titleIcon:SetAlpha(ScoopifyDB.active and 1 or 0.5)
+    toggleButton:SetNormalTexture(ScoopifyDB.active and TEXTURE.pause or TEXTURE.play)
 
-    local headerFontSz = Clamp(math.floor(headerH * 0.54), 11, 14)
-    SetSizedFont(headerTitle, headerFontSz, "OUTLINE")
-
-    -- Compact header text when narrow so number never clips behind buttons
-    local headerNum = (mode == "char" and charStr) or (mode == "total" and totalStr) or currentStr
-    if w < 168 then
-        headerTitle:SetText("|cffffffff" .. headerNum .. "|r")
-    else
-        headerTitle:SetText(L.ADDON_TITLE .. " |cffffffff" .. headerNum .. "|r")
+    if resetButton.SetEnabled then
+        resetButton:SetEnabled(currentCount > 0)
     end
 
-    -- Resize handle visibility
     if ScoopifyDB.lockUI then
-        resizeBtn:Hide()
+        resizeButton:Hide()
     else
-        resizeBtn:Show()
+        resizeButton:Show()
     end
 
-    if headerOnly then
-        body:Hide()
-        return
+    local showCurrent = ScoopifyDB.showCurrent ~= false
+    local showDmgBar = (ScoopifyDB.showDamageBar ~= false) and (ScoopifyDB.trackDamage ~= false)
+    local showHealBar = (ScoopifyDB.showHealBar ~= false) and (ScoopifyDB.trackHeal ~= false)
+    local showRecords = ScoopifyDB.showRecords == true
+    local showChar = ScoopifyDB.showCharTotal ~= false
+    local showAcc = ScoopifyDB.showAccountTotal ~= false
+    local showFooter = showChar or showAcc
+
+    -- If the user hides all body sections, show the live count in the title bar cleanly
+    local hasBody = showCurrent or showDmgBar or showHealBar or showRecords
+    if not hasBody then
+        titleText:SetText(L.ADDON_TITLE .. " |cffffffff" .. ns:FormatNumber(currentCount) .. "|r")
+    else
+        titleText:SetText(L.ADDON_TITLE)
     end
 
-    body:Show()
-    local bodyH = math.max(18, h - headerH - 3)
-    local padX = Clamp(math.floor(w * 0.035), 5, 10)
-    local narrow = w < 172
+    local y = TITLE_HEIGHT + 9
 
-    -- Hide optional elements before positioning active ones
-    primaryRowBg:Hide()
-    primaryRowAccent:Hide()
-    primaryLabel:Hide()
-    primaryValue:Hide()
-    secondRowBg:Hide()
-    secondRowAccent:Hide()
-    secondLabel:Hide()
-    secondValue:Hide()
-    splitLeft:Hide()
-    splitRight:Hide()
-    secondaryLeft:Hide()
-    secondaryRight:Hide()
-
-    local dmgTag = narrow and "D" or L.HUD_DAMAGE_LABEL
-    local healTag = narrow and "H" or L.HUD_HEAL_LABEL
-    local charTag = narrow and "C" or L.HUD_CHAR_LABEL
-    local totalTag = narrow and "G" or L.HUD_TOTAL_LABEL
-
-    if mode == "split" then
-        local showFooter = bodyH >= 48
-        local footerH = showFooter and Clamp(math.floor(bodyH * 0.24), 13, 18) or 0
-        local gap = 3
-        local barsArea = math.max(24, bodyH - footerH - (showFooter and 8 or 6))
-        local barH = math.max(12, math.floor((barsArea - gap) / 2))
-        local barFontSz = Clamp(math.floor(barH * 0.65), 10, 16)
-
-        primaryRowBg:ClearAllPoints()
-        primaryRowBg:SetPoint("TOPLEFT", body, "TOPLEFT", padX, -3)
-        primaryRowBg:SetPoint("TOPRIGHT", body, "TOPRIGHT", -padX, -3)
-        primaryRowBg:SetHeight(barH)
-        primaryRowBg:Show()
-
-        primaryRowAccent:ClearAllPoints()
-        primaryRowAccent:SetPoint("TOPLEFT", primaryRowBg, "TOPLEFT", 0, 0)
-        primaryRowAccent:SetPoint("BOTTOMLEFT", primaryRowBg, "BOTTOMLEFT", 0, 0)
-        primaryRowAccent:Show()
-
-        primaryLabel:ClearAllPoints()
-        primaryLabel:SetPoint("LEFT", primaryRowBg, "LEFT", 6, 0)
-        SetSizedFont(primaryLabel, barFontSz, "")
-        primaryLabel:SetText(narrow and dmgTag or L.HUD_DAMAGE_FULL)
-        primaryLabel:Show()
-
-        primaryValue:ClearAllPoints()
-        primaryValue:SetPoint("RIGHT", primaryRowBg, "RIGHT", -6, 0)
-        SetSizedFont(primaryValue, barFontSz, "OUTLINE")
-        primaryValue:SetText(curDmgStr)
-        primaryValue:Show()
-
-        secondRowBg:ClearAllPoints()
-        secondRowBg:SetPoint("TOPLEFT", primaryRowBg, "BOTTOMLEFT", 0, -gap)
-        secondRowBg:SetPoint("TOPRIGHT", primaryRowBg, "BOTTOMRIGHT", 0, -gap)
-        secondRowBg:SetHeight(barH)
-        secondRowBg:Show()
-
-        secondRowAccent:ClearAllPoints()
-        secondRowAccent:SetPoint("TOPLEFT", secondRowBg, "TOPLEFT", 0, 0)
-        secondRowAccent:SetPoint("BOTTOMLEFT", secondRowBg, "BOTTOMLEFT", 0, 0)
-        secondRowAccent:Show()
-
-        secondLabel:ClearAllPoints()
-        secondLabel:SetPoint("LEFT", secondRowBg, "LEFT", 6, 0)
-        SetSizedFont(secondLabel, barFontSz, "")
-        secondLabel:SetText(narrow and healTag or L.HUD_HEAL_FULL)
-        secondLabel:Show()
-
-        secondValue:ClearAllPoints()
-        secondValue:SetPoint("RIGHT", secondRowBg, "RIGHT", -6, 0)
-        SetSizedFont(secondValue, barFontSz, "OUTLINE")
-        secondValue:SetText(curHealStr)
-        secondValue:Show()
-
-        if showFooter then
-            local footerFontSz = Clamp(math.floor(footerH * 0.72), 9, 13)
-            SetSizedFont(secondaryLeft, footerFontSz, "")
-            SetSizedFont(secondaryRight, footerFontSz, "")
-            secondaryLeft:ClearAllPoints()
-            secondaryLeft:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", padX, 3)
-            secondaryRight:ClearAllPoints()
-            secondaryRight:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", -padX - (ScoopifyDB.lockUI and 0 or 8), 3)
-            secondaryLeft:SetText(charTag .. ": |cffffffff" .. charStr .. "|r")
-            secondaryRight:SetText(totalTag .. ": |cffffd100" .. totalStr .. "|r")
-            secondaryLeft:Show()
-            secondaryRight:Show()
-        end
-    elseif mode == "both" then
-        local rowFontSz = Clamp(math.floor(math.min(bodyH * 0.56, w * 0.068)), 10, 16)
-        SetSizedFont(secondaryLeft, rowFontSz, "")
-        SetSizedFont(secondaryRight, rowFontSz, "")
-        secondaryLeft:ClearAllPoints()
-        secondaryLeft:SetPoint("LEFT", body, "LEFT", padX, 0)
-        secondaryRight:ClearAllPoints()
-        secondaryRight:SetPoint("RIGHT", body, "RIGHT", -padX - (ScoopifyDB.lockUI and 0 or 6), 0)
-        secondaryLeft:SetText(charTag .. ": |cffffffff" .. charStr .. "|r")
-        secondaryRight:SetText(totalTag .. ": |cffffd100" .. totalStr .. "|r")
-        secondaryLeft:Show()
-        secondaryRight:Show()
-    else
-        local showSplit = (ScoopifyDB.trackDamage ~= false) and (ScoopifyDB.trackHeal ~= false)
-        local rightInset = padX + (ScoopifyDB.lockUI and 0 or 6)
-
-        if showSplit and w >= 290 and bodyH < 30 then
-            -- Wide & flat single-row responsive layout
-            local rowFontSz = Clamp(math.floor(bodyH * 0.54), 10, 14)
-            SetSizedFont(splitLeft, rowFontSz, "")
-            SetSizedFont(secondaryRight, rowFontSz, "")
-            splitLeft:ClearAllPoints()
-            splitLeft:SetPoint("LEFT", body, "LEFT", padX, 0)
-            splitLeft:SetText("|cffffa64d" .. dmgTag .. ":|r |cffffffff" .. curDmgStr .. "|r  |cff4ce68a" .. healTag .. ":|r |cffffffff" .. curHealStr .. "|r")
-            splitLeft:Show()
-
-            secondaryRight:ClearAllPoints()
-            secondaryRight:SetPoint("RIGHT", body, "RIGHT", -rightInset, 0)
-            secondaryRight:SetText(charTag .. ": |cffffffff" .. charStr .. "|r  " .. totalTag .. ": |cffffd100" .. totalStr .. "|r")
-            secondaryRight:Show()
-        elseif showSplit then
-            -- Balanced 2-row responsive layout scaling with window height & width
-            local rowFontSz = Clamp(math.floor(math.min(bodyH * 0.34, w * 0.062)), 10, 16)
-            SetSizedFont(splitLeft, rowFontSz, "")
-            SetSizedFont(splitRight, rowFontSz, "")
-            SetSizedFont(secondaryLeft, rowFontSz, "")
-            SetSizedFont(secondaryRight, rowFontSz, "")
-
-            local topOffset = math.floor(bodyH * 0.25)
-            local botOffset = math.floor(bodyH * 0.25)
-
-            splitLeft:ClearAllPoints()
-            splitLeft:SetPoint("LEFT", body, "TOPLEFT", padX, -topOffset)
-            splitRight:ClearAllPoints()
-            splitRight:SetPoint("RIGHT", body, "TOPRIGHT", -rightInset, -topOffset)
-            splitLeft:SetText("|cffffa64d" .. dmgTag .. ":|r |cffffffff" .. curDmgStr .. "|r")
-            splitRight:SetText("|cff4ce68a" .. healTag .. ":|r |cffffffff" .. curHealStr .. "|r")
-            splitLeft:Show()
-            splitRight:Show()
-
-            secondaryLeft:ClearAllPoints()
-            secondaryLeft:SetPoint("LEFT", body, "BOTTOMLEFT", padX, botOffset)
-            secondaryRight:ClearAllPoints()
-            secondaryRight:SetPoint("RIGHT", body, "BOTTOMRIGHT", -rightInset, botOffset)
-            secondaryLeft:SetText(charTag .. ": |cffffffff" .. charStr .. "|r")
-            secondaryRight:SetText(totalTag .. ": |cffffd100" .. totalStr .. "|r")
-            secondaryLeft:Show()
-            secondaryRight:Show()
+    -- 1) Big Current Counter
+    if showCurrent then
+        bigCountText:ClearAllPoints()
+        bigCountText:SetPoint("TOPLEFT", frame, "TOPLEFT", PAD, -y)
+        bigCountText:SetText(ns:FormatNumber(currentCount))
+        bigCountText:Show()
+        bigCountLabel:Show()
+        if not ScoopifyDB.active and not narrow then
+            pausedSubtext:ClearAllPoints()
+            pausedSubtext:SetPoint("RIGHT", frame, "TOPRIGHT", -PAD, -(y + 8))
+            pausedSubtext:Show()
         else
-            local rowFontSz = Clamp(math.floor(math.min(bodyH * 0.56, w * 0.068)), 10, 16)
-            SetSizedFont(secondaryLeft, rowFontSz, "")
-            SetSizedFont(secondaryRight, rowFontSz, "")
-            secondaryLeft:ClearAllPoints()
-            secondaryLeft:SetPoint("LEFT", body, "LEFT", padX, 0)
-            secondaryRight:ClearAllPoints()
-            secondaryRight:SetPoint("RIGHT", body, "RIGHT", -rightInset, 0)
-            secondaryLeft:SetText(charTag .. ": |cffffffff" .. charStr .. "|r")
-            secondaryRight:SetText(totalTag .. ": |cffffd100" .. totalStr .. "|r")
-            secondaryLeft:Show()
-            secondaryRight:Show()
+            pausedSubtext:Hide()
         end
+        y = y + 22
+    else
+        bigCountText:Hide()
+        bigCountLabel:Hide()
+        pausedSubtext:Hide()
     end
+
+    -- 2) Damage & Heal Bars (proportional fill like GoldPerHour category bars)
+    local barMax = math.max(curDmg, curHeal, 1)
+    if showDmgBar then
+        damageBar:ClearAllPoints()
+        damageBar:SetPoint("TOPLEFT", frame, "TOPLEFT", PAD, -y)
+        damageBar:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -PAD, -y)
+        damageBar.nameText:SetText(narrow and L.HUD_DAMAGE_LABEL or L.HUD_DAMAGE_FULL)
+        damageBar.amountText:SetText(ns:FormatNumber(curDmg))
+        damageBar:SetMinMaxValues(0, barMax)
+        damageBar:SetValue(curDmg)
+        damageBar:Show()
+        y = y + BAR_HEIGHT + BAR_GAP
+    else
+        damageBar:Hide()
+    end
+
+    if showHealBar then
+        healBar:ClearAllPoints()
+        healBar:SetPoint("TOPLEFT", frame, "TOPLEFT", PAD, -y)
+        healBar:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -PAD, -y)
+        healBar.nameText:SetText(narrow and L.HUD_HEAL_LABEL or L.HUD_HEAL_FULL)
+        healBar.amountText:SetText(ns:FormatNumber(curHeal))
+        healBar:SetMinMaxValues(0, barMax)
+        healBar:SetValue(curHeal)
+        healBar:Show()
+        y = y + BAR_HEIGHT + BAR_GAP
+    else
+        healBar:Hide()
+    end
+
+    if showDmgBar or showHealBar then
+        y = y + 2
+    end
+
+    -- 3) Optional Records row
+    if showRecords then
+        recordsLeft:ClearAllPoints()
+        recordsLeft:SetPoint("TOPLEFT", frame, "TOPLEFT", PAD, -y)
+        recordsLeft:SetText(L.HUD_RECORDS_LABEL .. ":")
+        recordsLeft:Show()
+
+        recordsRight:ClearAllPoints()
+        recordsRight:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -PAD, -y)
+        local parts = {}
+        if ScoopifyDB.trackDamage ~= false then
+            parts[#parts + 1] = "|cffffa64d" .. ns:FormatNumber(charData.record) .. "|r"
+        end
+        if ScoopifyDB.trackHeal ~= false then
+            parts[#parts + 1] = "|cff4ce68a" .. ns:FormatNumber(charData.recordHeal) .. "|r"
+        end
+        recordsRight:SetText(table.concat(parts, " / "))
+        recordsRight:Show()
+        y = y + 16
+    else
+        recordsLeft:Hide()
+        recordsRight:Hide()
+    end
+
+    -- 4) Footer strip (exact GoldPerHour style)
+    if showFooter then
+        local footerPadRight = PAD + (ScoopifyDB.lockUI and 0 or 8)
+        footerLine:ClearAllPoints()
+        footerLine:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", PAD, FOOTER_HEIGHT + 4)
+        footerLine:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -PAD, FOOTER_HEIGHT + 4)
+        footerLine:Show()
+
+        if showChar then
+            footerLeft:ClearAllPoints()
+            footerLeft:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", PAD, 5)
+            footerLeft:SetText(L.HUD_CHAR_LABEL .. ": |cffffffff" .. ns:FormatNumber(charTotal) .. "|r")
+            footerLeft:Show()
+        else
+            footerLeft:Hide()
+        end
+
+        if showAcc then
+            footerRight:ClearAllPoints()
+            footerRight:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -footerPadRight, 5)
+            local label = narrow and L.HUD_TOTAL_LABEL or L.HUD_ACCOUNT_LABEL
+            footerRight:SetText(label .. ": |cffffd100" .. ns:FormatNumber(accTotal) .. "|r")
+            footerRight:Show()
+        else
+            footerRight:Hide()
+        end
+
+        y = y + FOOTER_HEIGHT + 8
+    else
+        footerLine:Hide()
+        footerLeft:Hide()
+        footerRight:Hide()
+        y = y + 4
+    end
+
+    local targetH = hasBody or showFooter and math.max(TITLE_HEIGHT + 8, y) or (TITLE_HEIGHT + 6)
+    if not hasBody and not showFooter then
+        targetH = TITLE_HEIGHT + 6
+    else
+        targetH = math.max(TITLE_HEIGHT + 8, y)
+    end
+    frame:SetHeight(targetH)
 end
 
 function UI:Update()
@@ -571,34 +474,18 @@ function UI:Update()
     end
     frame:Show()
 
-    local isMinimized = ScoopifyDB.minimized and true or false
-    UpdateMinimizeButtonArt(isMinimized)
-
     if not isResizing then
-        local targetW = Clamp(tonumber(ScoopifyDB.uiWidth) or DEFAULT_WIDTH, MIN_WIDTH, MAX_WIDTH)
-        local targetH
-        if IsHeaderOnlyMode() then
-            targetH = 24
-        else
-            local savedH = tonumber(ScoopifyDB.uiHeight) or DEFAULT_HEIGHT
-            local mode = ScoopifyDB.displayMode or "all"
-            local minModeH = (mode == "split") and 64 or MIN_HEIGHT
-            targetH = Clamp(math.max(savedH, minModeH), MIN_HEIGHT, MAX_HEIGHT)
-        end
-        frame:SetSize(targetW, targetH)
-    end
-
-    if ScoopifyDB.active then
-        frame:SetAlpha(1)
-    else
-        frame:SetAlpha(0.55)
+        local w = Clamp(tonumber(ScoopifyDB.uiWidth) or DEFAULT_WIDTH, MIN_WIDTH, MAX_WIDTH)
+        frame:SetWidth(w)
     end
 
     self:Layout()
 end
 
 frame:SetScript("OnSizeChanged", function()
-    UI:Layout()
+    if isResizing then
+        UI:Layout()
+    end
 end)
 
 function UI:Flash(isRecord, kind)
@@ -607,39 +494,20 @@ function UI:Flash(isRecord, kind)
     local myToken = flashToken
     local isHeal = (kind == "heal")
 
-    if body:IsShown() then
-        local targetGlow = (isHeal and secondRowBg:IsShown()) and flashGlowHeal or flashGlow
-        if isRecord then
-            targetGlow:SetColorTexture(1, 0.82, 0.1, 0.38)
-            frame:SetBackdropBorderColor(unpack(BORDER_ACTIVE))
-        elseif isHeal then
-            targetGlow:SetColorTexture(0.2, 0.9, 0.45, 0.28)
-            frame:SetBackdropBorderColor(0.25, 0.85, 0.48, 0.95)
-        else
-            local r, g, b = ns:HexToRGB(ScoopifyDB and ScoopifyDB.color)
-            targetGlow:SetColorTexture(r, g, b, 0.22)
-            frame:SetBackdropBorderColor(r, g, b, 0.95)
-        end
-        targetGlow:Show()
-    end
-
     if isRecord then
-        headerTitle:SetTextColor(1, 0.96, 0.55)
+        flashOverlay:SetColorTexture(1, 0.82, 0.1, 0.28)
     elseif isHeal then
-        headerTitle:SetTextColor(0.4, 1, 0.65)
+        flashOverlay:SetColorTexture(0.2, 0.9, 0.45, 0.22)
     else
-        headerTitle:SetTextColor(1, 0.95, 0.6)
+        local r, g, b = ns:HexToRGB(ScoopifyDB and ScoopifyDB.color)
+        flashOverlay:SetColorTexture(r, g, b, 0.18)
     end
+    flashOverlay:Show()
 
     if C_Timer and C_Timer.After then
         C_Timer.After(isRecord and 0.65 or 0.25, function()
             if myToken ~= flashToken then return end
-            flashGlow:Hide()
-            flashGlowHeal:Hide()
-            if not isResizing then
-                frame:SetBackdropBorderColor(unpack(BORDER_NORMAL))
-            end
-            headerTitle:SetTextColor(1, 0.82, 0)
+            flashOverlay:Hide()
         end)
     end
 end
@@ -647,12 +515,10 @@ end
 frame:SetScript("OnDragStart", function(self)
     if not ScoopifyDB or not ScoopifyDB.showUI or ScoopifyDB.lockUI then return end
     self:StartMoving()
-    self:SetBackdropBorderColor(unpack(BORDER_ACTIVE))
 end)
 
 frame:SetScript("OnDragStop", function(self)
     self:StopMovingOrSizing()
-    self:SetBackdropBorderColor(unpack(BORDER_NORMAL))
     if ScoopifyDB then
         local point, _, relativePoint, xOfs, yOfs = self:GetPoint()
         ScoopifyDB.uiPoint = point
@@ -764,7 +630,10 @@ frame:SetScript("OnLeave", function()
 end)
 
 UI.frame = frame
-UI.resetButton = resetBtn
-UI.settingsButton = settingsBtn
-UI.minimizeButton = minimizeBtn
-UI.resizeButton = resizeBtn
+UI.resetButton = resetButton
+UI.toggleButton = toggleButton
+UI.settingsButton = settingsButton
+UI.closeButton = closeButton
+UI.resizeButton = resizeButton
+UI.damageBar = damageBar
+UI.healBar = healBar

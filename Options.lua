@@ -518,14 +518,39 @@ function Options:Init()
     end)
     y = y - 34
 
-    y = CreateRadioRow(content, L.OPT_DISPLAY_MODE, y, {
-        { text = L.DISPLAY_ALL, value = "all" },
-        { text = L.DISPLAY_SPLIT, value = "split" },
-        { text = L.DISPLAY_CURRENT, value = "current" },
-        { text = L.DISPLAY_BOTH, value = "both" },
-        { text = L.DISPLAY_CHAR, value = "char" },
-        { text = L.DISPLAY_TOTAL, value = "total" },
-    }, function() return ScoopifyDB.displayMode end, function(v) ScoopifyDB.displayMode = v end)
+    -- Window element visibility toggles (individually configurable)
+    local displayLabel = content:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    displayLabel:SetPoint("TOPLEFT", 16, y)
+    displayLabel:SetText(L.OPT_DISPLAY_MODE)
+    y = y - 20
+
+    CreateCheckbox(content, L.OPT_SHOW_CURRENT, 16, y,
+        function() return ScoopifyDB.showCurrent ~= false end,
+        function(v) ScoopifyDB.showCurrent = v end
+    )
+    CreateCheckbox(content, L.OPT_SHOW_DMG_BAR, 185, y,
+        function() return ScoopifyDB.showDamageBar ~= false end,
+        function(v) ScoopifyDB.showDamageBar = v end
+    )
+    CreateCheckbox(content, L.OPT_SHOW_HEAL_BAR, 355, y,
+        function() return ScoopifyDB.showHealBar ~= false end,
+        function(v) ScoopifyDB.showHealBar = v end
+    )
+    y = y - 24
+
+    CreateCheckbox(content, L.OPT_SHOW_RECORDS, 16, y,
+        function() return ScoopifyDB.showRecords == true end,
+        function(v) ScoopifyDB.showRecords = v end
+    )
+    CreateCheckbox(content, L.OPT_SHOW_CHAR_TOTAL, 185, y,
+        function() return ScoopifyDB.showCharTotal ~= false end,
+        function(v) ScoopifyDB.showCharTotal = v end
+    )
+    CreateCheckbox(content, L.OPT_SHOW_ACC_TOTAL, 355, y,
+        function() return ScoopifyDB.showAccountTotal ~= false end,
+        function(v) ScoopifyDB.showAccountTotal = v end
+    )
+    y = y - 30
 
     y = CreateRadioRow(content, L.OPT_GROUP_FILTER, y, {
         { text = L.GROUP_AGGRO, value = "aggro" },
