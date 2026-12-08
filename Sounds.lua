@@ -1,0 +1,333 @@
+local addonName, ns = ...
+local L = ns.L
+
+local Sounds = {}
+ns.Sounds = Sounds
+
+local BASE_PATH = "Interface\\AddOns\\" .. addonName .. "\\"
+local SOUNDS_DIR = BASE_PATH .. "sounds\\"
+
+local BUILTIN_SOUNDS = {
+    {
+        id = "scoops_classic",
+        name = L.SND_SCOOPS_CLASSIC,
+        kind = "file",
+        path = SOUNDS_DIR .. "crit.mp3",
+    },
+    {
+        id = "wow_coin",
+        name = L.SND_WOW_COIN,
+        kind = "kit",
+        kit = (SOUNDKIT and SOUNDKIT.LOOT_WINDOW_COIN_SOUND) or 120,
+    },
+    {
+        id = "wow_ready",
+        name = L.SND_WOW_READY,
+        kind = "kit",
+        kit = (SOUNDKIT and SOUNDKIT.READY_CHECK) or 8960,
+    },
+    {
+        id = "wow_raidwarn",
+        name = L.SND_WOW_RAIDWARN,
+        kind = "kit",
+        kit = (SOUNDKIT and SOUNDKIT.RAID_WARNING) or 8959,
+    },
+    {
+        id = "wow_quest",
+        name = L.SND_WOW_QUEST,
+        kind = "kit",
+        kit = (SOUNDKIT and SOUNDKIT.IG_QUEST_LIST_COMPLETE) or 878,
+    },
+    {
+        id = "wow_epicloot",
+        name = L.SND_WOW_EPICLOOT,
+        kind = "kit",
+        kit = (SOUNDKIT and SOUNDKIT.UI_EPICLOOT_TOAST) or 31578,
+    },
+    {
+        id = "wow_ping",
+        name = L.SND_WOW_PING,
+        kind = "kit",
+        kit = (SOUNDKIT and SOUNDKIT.MAP_PING) or 3175,
+    },
+    {
+        id = "wow_alarm",
+        name = L.SND_WOW_ALARM,
+        kind = "kit",
+        kit = (SOUNDKIT and SOUNDKIT.ALARM_CLOCK_WARNING_3) or 12889,
+    },
+    {
+        id = "wow_pvp",
+        name = L.SND_WOW_PVP,
+        kind = "kit",
+        kit = (SOUNDKIT and SOUNDKIT.PVP_THROUGH_QUEUE) or 8459,
+    },
+}
+
+Sounds.lastRandomId = nil
+
+local function GetLSM()
+    if LibStub then
+        local ok, lsm = pcall(LibStub, "LibSharedMedia-3.0", true)
+        if ok and lsm then
+            return lsm
+        end
+    end
+    return nil
+end
+
+function Sounds:NormalizeInput(rawInput)
+    if type(rawInput) ~= "string" then return nil end
+    local trimmed = rawInput:match("^%s*(.-)%s*$")
+    if not trimmed or trimmed == "" then return nil end
+
+    -- Numeric SoundKit ID
+    if trimmed:match("^%d+$") then
+        local kitId = tonumber(trimmed)
+        if kitId and kitId > 0 then
+            return { kind = "kit", kit = kitId, defaultName = "SoundKit #" .. kitId }
+        end
+    end
+
+    -- Normalize slashes
+    local normalized = trimmed:gsub("/", "\\")
+    local path
+    if normalized:lower():find("^interface\\") or normalized:lower():find("^sound\\") then
+        path = normalized
+    elseif normalized:find("\\") then
+        path = BASE_PATH .. normalized
+    else
+        path = SOUNDS_DIR .. normalized
+    end
+
+    local baseName = path:match("([^\\]+)$") or normalized
+    local cleanName = baseName:gsub("%.[^%.]+$", "")
+    return { kind = "file", path = path, defaultName = cleanName ~= "" and cleanName or baseName }
+end
+
+function Sounds:GetAll()
+    local list = {}
+    local byId = {}
+
+    for _, entry in ipairs(BUILTIN_SOUNDS) do
+        list[#list + 1] = entry
+        byId[entry.id] = entry
+    end
+
+    if CritScoopDB and type(CritScoopDB.customSounds) == "table" then
+        for _, custom in ipairs(CritScoopDB.customSounds) do
+            if custom.id and custom.name and not byId[custom.id] then
+                local entry = {
+                    id = custom.id,
+                    name = custom.name,
+                    kind = custom.kind or "file",
+                    path = custom.path,
+                    kit = custom.kit,
+                    isCustom = true,
+                }
+                list[#list + 1] = entry
+                byId[entry.id] = entry
+            end
+        end
+    end
+
+    local lsm = GetLSM()
+    if lsm and lsm.List and lsm.Fetch then
+        local names = lsm:List("sound")
+        if type(names) == "table" then
+            for _, lsmName in ipairs(names) do
+                local lsmPath = lsm:Fetch("sound", lsmName, true)
+                if type(lsmPath) == "string" and lsmPath ~= "" then
+                    local id = "lsm:" .. lsmName
+                    if not byId[id] then
+                        local entry = {
+                            id = id,
+                            name = "[LSM] " .. lsmName,
+                            kind = "file",
+                            path = lsmPath,
+                            isLSM = true,
+                        }
+                        list[#list + 1] = entry
+                        byId[id] = entry
+                    end
+                end
+            end
+        end
+    end
+
+    return list, byId
+end
+
+function Sounds:GetById(id)
+    if not id or id == "none" then return nil end
+    local _, byId = self:GetAll()
+    return byId[id]
+end
+
+function Sounds:GetDisplayName(id)
+    if not id or id == "none" then return L.SOUND_NONE end
+    local entry = self:GetById(id)
+    if entry then return entry.name end
+    return id
+end
+
+function Sounds:AddCustom(rawInput, customName)
+    local parsed = self:NormalizeInput(rawInput)
+    if not parsed then return nil, L.CUSTOM_INVALID end
+
+    CritScoopDB.customSounds = CritScoopDB.customSounds or {}
+    local name = (type(customName) == "string" and customName:match("^%s*(.-)%s*$")) or ""
+    if name == "" then
+        name = parsed.defaultName
+    end
+
+    local slug = name:lower():gsub("[^%w]+", "_"):gsub("^_+", ""):gsub("_+$", "")
+    if slug == "" then slug = "sound" end
+    local id = "custom_" .. slug
+    local suffix = 1
+    while self:GetById(id) do
+        suffix = suffix + 1
+        id = "custom_" .. slug .. "_" .. suffix
+    end
+
+    local entry = {
+        id = id,
+        name = name,
+        kind = parsed.kind,
+        path = parsed.path,
+        kit = parsed.kit,
+    }
+    table.insert(CritScoopDB.customSounds, entry)
+
+    CritScoopDB.soundPool = CritScoopDB.soundPool or {}
+    CritScoopDB.soundPool[id] = true
+
+    return entry
+end
+
+function Sounds:RemoveCustom(id)
+    if not CritScoopDB or type(CritScoopDB.customSounds) ~= "table" then return nil end
+    for i, entry in ipairs(CritScoopDB.customSounds) do
+        if entry.id == id then
+            table.remove(CritScoopDB.customSounds, i)
+            if CritScoopDB.soundPool then
+                CritScoopDB.soundPool[id] = nil
+            end
+            if CritScoopDB.soundId == id then
+                CritScoopDB.soundId = "scoops_classic"
+            end
+            if CritScoopDB.recordSoundId == id then
+                CritScoopDB.recordSoundId = "none"
+            end
+            if CritScoopDB.characters then
+                for _, charData in pairs(CritScoopDB.characters) do
+                    if charData.soundId == id then
+                        charData.soundId = nil
+                    end
+                end
+            end
+            return entry
+        end
+    end
+    return nil
+end
+
+function Sounds:GetEnabledPool()
+    local list = self:GetAll()
+    local pool = {}
+    local enabledMap = (CritScoopDB and CritScoopDB.soundPool) or {}
+    for _, entry in ipairs(list) do
+        if enabledMap[entry.id] then
+            pool[#pool + 1] = entry
+        end
+    end
+    return pool
+end
+
+function Sounds:PickRandomSound()
+    local pool = self:GetEnabledPool()
+    if #pool == 0 then
+        return self:GetById(CritScoopDB and CritScoopDB.soundId) or BUILTIN_SOUNDS[1]
+    end
+    if #pool == 1 then
+        self.lastRandomId = pool[1].id
+        return pool[1]
+    end
+
+    -- Avoid playing the exact same sound twice in a row when pool has 2+ entries
+    local candidates = {}
+    for _, entry in ipairs(pool) do
+        if entry.id ~= self.lastRandomId then
+            candidates[#candidates + 1] = entry
+        end
+    end
+    local pick = candidates[math.random(#candidates)] or pool[math.random(#pool)]
+    self.lastRandomId = pick.id
+    return pick
+end
+
+function Sounds:ResolveCritSound(isRecord)
+    if not CritScoopDB then return BUILTIN_SOUNDS[1] end
+
+    if isRecord and CritScoopDB.recordSoundId and CritScoopDB.recordSoundId ~= "none" then
+        local recordEntry = self:GetById(CritScoopDB.recordSoundId)
+        if recordEntry then
+            return recordEntry
+        end
+    end
+
+    local mode = CritScoopDB.soundMode or "single"
+    if mode == "random" then
+        return self:PickRandomSound()
+    elseif mode == "per_char" then
+        local charData = ns.GetCharData and ns:GetCharData()
+        if charData and charData.soundId then
+            local charEntry = self:GetById(charData.soundId)
+            if charEntry then
+                return charEntry
+            end
+        end
+    end
+
+    return self:GetById(CritScoopDB.soundId) or BUILTIN_SOUNDS[1]
+end
+
+function Sounds:PlayEntry(entry, reportError)
+    if not entry then return false end
+    local channel = (CritScoopDB and CritScoopDB.channel) or "Master"
+
+    local played = false
+    if entry.kind == "kit" and entry.kit then
+        if PlaySound then
+            local ok, willPlay = pcall(PlaySound, entry.kit, channel)
+            played = ok and (willPlay ~= false)
+        end
+    elseif entry.path then
+        if PlaySoundFile then
+            local ok, willPlay = pcall(PlaySoundFile, entry.path, channel)
+            played = ok and (willPlay ~= false)
+        end
+    end
+
+    if not played and reportError and ns.Print then
+        ns:Print(string.format(L.SOUND_PLAY_FAILED, entry.name or entry.id or "?"))
+    end
+    return played
+end
+
+function Sounds:PlayById(id, reportError)
+    local entry = self:GetById(id)
+    if not entry then return false end
+    return self:PlayEntry(entry, reportError)
+end
+
+function Sounds:PlayForCrit(isRecord, reportError)
+    local entry = self:ResolveCritSound(isRecord)
+    return self:PlayEntry(entry, reportError == true), entry
+end
+
+function Sounds:GetModeLabel(mode)
+    if mode == "random" then return L.SOUND_MODE_RANDOM end
+    if mode == "per_char" then return L.SOUND_MODE_PER_CHAR end
+    return L.SOUND_MODE_SINGLE
+end

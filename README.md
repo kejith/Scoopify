@@ -1,0 +1,74 @@
+# CritScoop
+
+[![CI](https://github.com/kejith/CritScoop/actions/workflows/ci.yml/badge.svg)](https://github.com/kejith/CritScoop/actions/workflows/ci.yml)
+
+World of Warcraft addon (WoW Forever `16001`, Classic, and Retail) that celebrates your critical hits with customizable sounds and tracks both **per-character** and **account-wide** scoop counters.
+
+The addon speaks English and German and follows the language of the game client.
+
+## Features
+
+- **Account-wide & per-character counters:** Tracks total scoops across all characters, per-character scoops, session scoops, and both character and account-wide highest crit records.
+- **Movable counter HUD:** Displays character and total scoops (configurable: `Char & Total`, `Character Only`, `Total Only`), flashes on crits (gold flash on new records), supports locking, and shows a class-colored character leaderboard on hover.
+- **Flexible sound engine:**
+  - **Single (Global):** Play one chosen sound for all characters.
+  - **Random (Pool):** Randomly picks from your checked sound pool without playing the exact same sound twice in a row.
+  - **Per Character:** Assign a different sound to each character.
+  - **New Record Sound:** Optionally play a special sound when beating a crit record.
+  - Ships with the classic `crit.mp3` sound plus 8 built-in WoW SoundKit presets, supports `LibSharedMedia-3.0` if installed, and lets you register your own `.mp3`/`.ogg` files or numeric SoundKit IDs right from the settings panel.
+- **Restriction-safe crit detection:** Uses `COMBAT_LOG_EVENT_UNFILTERED` when unrestricted and automatically falls back to `UNIT_COMBAT` (with `issecretvalue` guards and a configurable group filter) on clients where combat log reading is restricted.
+
+## Installation
+
+Unpack the zip of the [latest release](https://github.com/kejith/CritScoop/releases/latest) into `World of Warcraft\_forever_\Interface\AddOns` (or the `Interface\AddOns` folder of your WoW flavor) so that the folder `CritScoop` sits directly inside `AddOns`. Fully restart the game client so WoW detects the audio files.
+
+## Adding custom sounds
+
+1. Place `.mp3` or `.ogg` files into `Interface\AddOns\CritScoop\sounds\`.
+2. Fully restart the WoW client (`/reload` does not discover newly added files on disk).
+3. Register the file in-game via `/scoop menu` (under **Custom Sound Files**) or with `/scoop addsound bonk.mp3 Bonk`.
+
+You can also enter a numeric WoW `SoundKit` ID (for example `8959`) instead of a filename.
+
+## Commands
+
+Both `/critscoop` and `/scoop` work:
+
+| Command | Effect |
+| --- | --- |
+| `/scoop` | Show command help |
+| `/scoop on` / `off` | Enable or disable the addon |
+| `/scoop menu` | Open the settings panel |
+| `/scoop ui` | Show or hide the counter window |
+| `/scoop lock` | Lock or unlock the counter window |
+| `/scoop stats` | Print character and account-wide statistics in chat |
+| `/scoop test` | Preview the active sound and HUD flash without incrementing counters |
+| `/scoop mode single\|random\|char` | Switch sound playback mode |
+| `/scoop addsound <file> [name]` | Register a custom file from `CritScoop\sounds\` or a SoundKit ID |
+| `/scoop reset char` | Reset current character counter and record (keeps account total) |
+| `/scoop reset all` | Reset all counters and records across all characters (with confirmation) |
+
+## Development
+
+`tests/test_addon.py` runs the addon in Lua 5.4 against a stubbed WoW API:
+
+```bash
+uv run tests/test_addon.py
+```
+
+Texts live in `Locales.lua`. English is the default; additional locales override only the strings they translate.
+
+## Releases
+
+Releases are automatic. Bump `## Version:` in `CritScoop.toc` and push to `main`:
+
+1. CI runs `tests/test_addon.py` and packages a test zip verified by `tests/check_package.py`.
+2. When the version has no tag yet, CI creates `v<version>` and triggers the release workflow.
+
+## Credits
+
+Inspired by the original **Scoops** addon by **VVoidWalkerr**, using the classic Scoops sound (`sounds/crit.mp3`) from [vassilly](https://www.twitch.tv/vassilly).
+
+## License
+
+GPL-3.0 — see [LICENSE](LICENSE).

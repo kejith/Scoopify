@@ -1,0 +1,51 @@
+name: Release
+
+# Runs for a version tag: pushed by hand, or created by CI when the version in the .toc changes on main.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+
+env:
+  ADDON: CritScoop
+
+jobs:
+  release:
+    name: Publish
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v10.3.3
+      - name: Tag matches the version in the .toc
+        run: |
+          version=$(sed -n 's/^## Version:[[:space:]]*//p' "$ADDON.toc" | tr -d '\r')
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version $version in $ADDON.toc"
+            exit 1
+          fi
+      - name: Tests
+        run: uv run tests/test_addon.py
+      - name: Build the zip
+        uses: BigWigsMods/packager@v2
+        with:
+          args: -d -u -n "{package-name}-{project-version}"
+      - name: Check the zip
+        run: python3 tests/check_package.py ".release/$ADDON-$GITHUB_REF_NAME.zip"
+      - name: Publish to GitHub, CurseForge and Wago
+        # CurseForge and Wago are skipped until the project id is in the .toc and the secret is set.
+        uses: BigWigsMods/packager@v2
+        with:
+          args: -u -n "{package-name}-{project-version}"
+        env:
+          GH_API_TOKEN: ${{ github.token }}
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          WAGO_API_TOKEN: ${{ secrets.WAGO_API_TOKEN }}

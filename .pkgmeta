@@ -1,0 +1,10 @@
+# Packaging for CurseForge, Wago and GitHub releases (https://github.com/BigWigsMods/packager).
+package-as: CritScoop
+enable-nolib-creation: no
+
+ignore:
+  - README.md
+  - CONTRIBUTING.md
+  - GEMINI.md
+  - docs
+  - tests
