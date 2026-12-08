@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 env:
-  ADDON: CritScoop
+  ADDON: Scoopify
 
 jobs:
   test:

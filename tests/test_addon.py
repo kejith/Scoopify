@@ -2,7 +2,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["lupa>=2.0"]
 # ///
-"""Tests for CritScoop without the game: runs the addon in Lua 5.4 against a stubbed WoW API.
+"""Tests for Scoopify without the game: runs the addon in Lua 5.4 against a stubbed WoW API.
 
     uv run tests/test_addon.py
 """
@@ -12,7 +12,7 @@ from lupa.lua54 import LuaRuntime
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "..")
-TOC_FILE = os.path.join(ROOT, "CritScoop.toc")
+TOC_FILE = os.path.join(ROOT, "Scoopify.toc")
 
 
 def read_file(relpath):
@@ -246,16 +246,16 @@ def make_env(locale="deDE", pre_db_lua=None, cleu_restricted=True):
     for fname in toc_lua_files():
         src = read_file(fname)
         chunk = lua.eval(f"function(...) {src}\nend")
-        chunk("CritScoop", ns)
+        chunk("Scoopify", ns)
 
-    lua.execute('FireEvent("ADDON_LOADED", "CritScoop")')
+    lua.execute('FireEvent("ADDON_LOADED", "Scoopify")')
     lua.execute('FireEvent("PLAYER_LOGIN")')
     return lua, ns
 
 
 def test_toc_files_exist():
     files = toc_lua_files()
-    assert files == ["Locales.lua", "Sounds.lua", "CritScoop.lua", "UI.lua", "Options.lua"]
+    assert files == ["Locales.lua", "Sounds.lua", "Scoopify.lua", "UI.lua", "Options.lua"]
     for f in files:
         assert os.path.isfile(os.path.join(ROOT, f)), f"Missing TOC file: {f}"
     assert os.path.isfile(os.path.join(ROOT, "sounds", "crit.mp3")), "Missing sounds/crit.mp3"
@@ -266,7 +266,7 @@ def test_counters_and_resets():
     lua, ns = make_env(
         locale="deDE",
         pre_db_lua="""
-        CritScoopDB = {
+        ScoopifyDB = {
             active = true,
             chat = true,
             showUI = true,
@@ -281,7 +281,7 @@ def test_counters_and_resets():
         }
         """,
     )
-    db = lua.globals().CritScoopDB
+    db = lua.globals().ScoopifyDB
     assert db.totalScoops == 250
     assert db.recordPlayer == 1850
     assert db.channel == "SFX"
@@ -337,13 +337,13 @@ def test_counters_and_resets():
 
 def test_sounds_modes_and_custom():
     lua, ns = make_env(locale="enUS")
-    db = lua.globals().CritScoopDB
+    db = lua.globals().ScoopifyDB
     played = lua.globals().TEST_PLAYED
 
     # Single mode default -> sounds/crit.mp3
     lua.execute('_G.TEST_TIME = 105.0; FireEvent("UNIT_COMBAT", "target", "WOUND", "CRITICAL", 500)')
     lua.execute("RunTimers()")
-    assert played[1].kind == "file" and played[1].path.endswith("CritScoop\\sounds\\crit.mp3")
+    assert played[1].kind == "file" and played[1].path.endswith("Scoopify\\sounds\\crit.mp3")
 
     # Special record sound
     db.recordSoundId = "wow_epicloot"
@@ -368,7 +368,7 @@ def test_sounds_modes_and_custom():
 
     # Custom sound file + SoundKit ID
     entry = ns.Sounds.AddCustom(ns.Sounds, "bonk.mp3", "Bonk")
-    assert entry is not None and entry.path == "Interface\\AddOns\\CritScoop\\sounds\\bonk.mp3"
+    assert entry is not None and entry.path == "Interface\\AddOns\\Scoopify\\sounds\\bonk.mp3"
     assert db.soundPool[entry.id] is True
 
     kit_entry = ns.Sounds.AddCustom(ns.Sounds, "8959", "")
@@ -386,7 +386,7 @@ def test_sounds_modes_and_custom():
 
 def test_cleu_and_group_filter():
     lua, ns = make_env(locale="enUS", cleu_restricted=False)
-    db = lua.globals().CritScoopDB
+    db = lua.globals().ScoopifyDB
     assert ns.IsCLEUActive(ns) is True
 
     lua.execute("""
@@ -414,7 +414,7 @@ def test_cleu_and_group_filter():
     assert db.totalScoops == 1
 
     lua2, _ = make_env(locale="enUS", cleu_restricted=True)
-    db2 = lua2.globals().CritScoopDB
+    db2 = lua2.globals().ScoopifyDB
     lua2.execute("""
     _G.TEST_IN_GROUP = true
     _G.TEST_TARGET_IS_PLAYER = false
@@ -437,19 +437,19 @@ def test_cleu_and_group_filter():
 
 def test_ui_options_and_slash():
     lua, ns = make_env(locale="deDE")
-    db = lua.globals().CritScoopDB
+    db = lua.globals().ScoopifyDB
 
     for mode in ("both", "char", "total"):
         db.displayMode = mode
         ns.UI.Update(ns.UI)
-    lua.execute("CritScoopCounterFrame._scripts.OnEnter(CritScoopCounterFrame)")
+    lua.execute("ScoopifyCounterFrame._scripts.OnEnter(ScoopifyCounterFrame)")
     assert len(lua.globals().TEST_TOOLTIP_LINES) >= 8
 
     ns.Options.Open(ns.Options)
     assert lua.globals().TEST_OPENED_CAT == 42
     ns.Options.Refresh(ns.Options)
 
-    slash = lua.globals().SlashCmdList["CRITSCOOP"]
+    slash = lua.globals().SlashCmdList["SCOOPIFY"]
     slash("off")
     assert db.active is False
     slash("on")
@@ -464,7 +464,7 @@ def test_ui_options_and_slash():
     slash("stats")
     slash("test")
     slash("reset all")
-    assert lua.globals().TEST_LAST_POPUP.name == "CRITSCOOP_CONFIRM_RESET_ALL"
+    assert lua.globals().TEST_LAST_POPUP.name == "SCOOPIFY_CONFIRM_RESET_ALL"
     slash("reset all confirm")
     assert db.totalScoops == 0
     print("PASS: test_ui_options_and_slash")
@@ -476,4 +476,4 @@ if __name__ == "__main__":
     test_sounds_modes_and_custom()
     test_cleu_and_group_filter()
     test_ui_options_and_slash()
-    print("ALL CRITSCOOP TESTS PASSED!")
+    print("ALL SCOOPIFY TESTS PASSED!")

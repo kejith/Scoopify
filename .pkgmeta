@@ -1,5 +1,5 @@
 # Packaging for CurseForge, Wago and GitHub releases (https://github.com/BigWigsMods/packager).
-package-as: CritScoop
+package-as: Scoopify
 enable-nolib-creation: no
 
 ignore:

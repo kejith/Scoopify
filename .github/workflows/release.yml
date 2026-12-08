@@ -13,7 +13,7 @@ concurrency:
   group: release-${{ github.ref }}
 
 env:
-  ADDON: CritScoop
+  ADDON: Scoopify
 
 jobs:
   release:

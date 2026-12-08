@@ -1,4 +1,4 @@
-Place custom .mp3 or .ogg sound files in this folder (CritScoop\sounds\).
+Place custom .mp3 or .ogg sound files in this folder (Scoopify\sounds\).
 
 Important WoW limitation:
 After copying new audio files into this folder, fully restart the WoW client

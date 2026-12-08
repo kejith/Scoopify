@@ -1,6 +1,6 @@
-# CritScoop
+# Scoopify
 
-[![CI](https://github.com/kejith/CritScoop/actions/workflows/ci.yml/badge.svg)](https://github.com/kejith/CritScoop/actions/workflows/ci.yml)
+[![CI](https://github.com/kejith/Scoopify/actions/workflows/ci.yml/badge.svg)](https://github.com/kejith/Scoopify/actions/workflows/ci.yml)
 
 World of Warcraft addon (WoW Forever `16001`, Classic, and Retail) that celebrates your critical hits with customizable sounds and tracks both **per-character** and **account-wide** scoop counters.
 
@@ -20,11 +20,11 @@ The addon speaks English and German and follows the language of the game client.
 
 ## Installation
 
-Unpack the zip of the [latest release](https://github.com/kejith/CritScoop/releases/latest) into `World of Warcraft\_forever_\Interface\AddOns` (or the `Interface\AddOns` folder of your WoW flavor) so that the folder `CritScoop` sits directly inside `AddOns`. Fully restart the game client so WoW detects the audio files.
+Unpack the zip of the [latest release](https://github.com/kejith/Scoopify/releases/latest) into `World of Warcraft\_forever_\Interface\AddOns` (or the `Interface\AddOns` folder of your WoW flavor) so that the folder `Scoopify` sits directly inside `AddOns`. Fully restart the game client so WoW detects the audio files.
 
 ## Adding custom sounds
 
-1. Place `.mp3` or `.ogg` files into `Interface\AddOns\CritScoop\sounds\`.
+1. Place `.mp3` or `.ogg` files into `Interface\AddOns\Scoopify\sounds\`.
 2. Fully restart the WoW client (`/reload` does not discover newly added files on disk).
 3. Register the file in-game via `/scoop menu` (under **Custom Sound Files**) or with `/scoop addsound bonk.mp3 Bonk`.
 
@@ -32,7 +32,7 @@ You can also enter a numeric WoW `SoundKit` ID (for example `8959`) instead of a
 
 ## Commands
 
-Both `/critscoop` and `/scoop` work:
+Both `/scoopify` and `/scoop` work:
 
 | Command | Effect |
 | --- | --- |
@@ -44,7 +44,7 @@ Both `/critscoop` and `/scoop` work:
 | `/scoop stats` | Print character and account-wide statistics in chat |
 | `/scoop test` | Preview the active sound and HUD flash without incrementing counters |
 | `/scoop mode single\|random\|char` | Switch sound playback mode |
-| `/scoop addsound <file> [name]` | Register a custom file from `CritScoop\sounds\` or a SoundKit ID |
+| `/scoop addsound <file> [name]` | Register a custom file from `Scoopify\sounds\` or a SoundKit ID |
 | `/scoop reset char` | Reset current character counter and record (keeps account total) |
 | `/scoop reset all` | Reset all counters and records across all characters (with confirmation) |
 
@@ -60,7 +60,7 @@ Texts live in `Locales.lua`. English is the default; additional locales override
 
 ## Releases
 
-Releases are automatic. Bump `## Version:` in `CritScoop.toc` and push to `main`:
+Releases are automatic. Bump `## Version:` in `Scoopify.toc` and push to `main`:
 
 1. CI runs `tests/test_addon.py` and packages a test zip verified by `tests/check_package.py`.
 2. When the version has no tag yet, CI creates `v<version>` and triggers the release workflow.

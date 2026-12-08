@@ -17,7 +17,7 @@ local popupMenu = nil
 
 -- Confirmation dialogs
 if StaticPopupDialogs then
-    StaticPopupDialogs["CRITSCOOP_CONFIRM_RESET_CHAR"] = {
+    StaticPopupDialogs["SCOOPIFY_CONFIRM_RESET_CHAR"] = {
         text = "%s",
         button1 = YES or "Yes",
         button2 = NO or "No",
@@ -30,7 +30,7 @@ if StaticPopupDialogs then
         preferredIndex = 3,
     }
 
-    StaticPopupDialogs["CRITSCOOP_CONFIRM_RESET_ALL"] = {
+    StaticPopupDialogs["SCOOPIFY_CONFIRM_RESET_ALL"] = {
         text = L.CONFIRM_RESET_ALL,
         button1 = YES or "Yes",
         button2 = NO or "No",
@@ -52,7 +52,7 @@ end
 
 local function ShowSoundPopup(anchor, items, selectedId, onSelect)
     if not popupMenu then
-        popupMenu = CreateFrame("Frame", "CritScoopSoundPopupMenu", UIParent, "BackdropTemplate")
+        popupMenu = CreateFrame("Frame", "ScoopifySoundPopupMenu", UIParent, "BackdropTemplate")
         popupMenu:SetFrameStrata("FULLSCREEN_DIALOG")
         popupMenu:SetClampedToScreen(true)
         popupMenu:SetBackdrop({
@@ -231,7 +231,7 @@ local function CreateSoundSelectorRow(parent, labelText, y, includeNone, getFn, 
 end
 
 local function RebuildPoolCheckboxes()
-    if not poolContainer or not CritScoopDB then return end
+    if not poolContainer or not ScoopifyDB then return end
     poolContainer.checks = poolContainer.checks or {}
     for _, cb in ipairs(poolContainer.checks) do
         cb:Hide()
@@ -257,10 +257,10 @@ local function RebuildPoolCheckboxes()
             cb:ClearAllPoints()
             cb:SetPoint("TOPLEFT", col * 240, -row * rowHeight)
             cb.Text:SetText(entry.name)
-            cb:SetChecked(CritScoopDB.soundPool and CritScoopDB.soundPool[entry.id] and true or false)
+            cb:SetChecked(ScoopifyDB.soundPool and ScoopifyDB.soundPool[entry.id] and true or false)
             cb:SetScript("OnClick", function(self)
-                CritScoopDB.soundPool = CritScoopDB.soundPool or {}
-                CritScoopDB.soundPool[entry.id] = self:GetChecked() and true or nil
+                ScoopifyDB.soundPool = ScoopifyDB.soundPool or {}
+                ScoopifyDB.soundPool[entry.id] = self:GetChecked() and true or nil
                 ns:NotifyVisuals()
             end)
             cb:Show()
@@ -279,13 +279,13 @@ local function UpdateContentHeight()
 end
 
 local function RebuildCustomSoundList()
-    if not customContainer or not CritScoopDB then return end
+    if not customContainer or not ScoopifyDB then return end
     customContainer.rows = customContainer.rows or {}
     for _, row in ipairs(customContainer.rows) do
         row:Hide()
     end
 
-    local customs = CritScoopDB.customSounds or {}
+    local customs = ScoopifyDB.customSounds or {}
     if #customs == 0 then
         if not customContainer.emptyLabel then
             customContainer.emptyLabel = customContainer:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
@@ -349,20 +349,20 @@ local function RebuildCustomSoundList()
 end
 
 function Options:RefreshSummary()
-    if not summaryText or not CritScoopDB then return end
+    if not summaryText or not ScoopifyDB then return end
     local charData = ns:GetCharData()
     summaryText:SetText(string.format(
         L.SUMMARY_LINE,
         charData.name,
         ns:FormatNumber(charData.scoops),
         ns:FormatNumber(charData.record),
-        ns:FormatNumber(CritScoopDB.totalScoops),
-        ns:FormatNumber(CritScoopDB.recordPlayer)
+        ns:FormatNumber(ScoopifyDB.totalScoops),
+        ns:FormatNumber(ScoopifyDB.recordPlayer)
     ))
 end
 
 function Options:Refresh()
-    if not CritScoopDB or not panel then return end
+    if not ScoopifyDB or not panel then return end
     for _, fn in ipairs(refreshCallbacks) do
         fn()
     end
@@ -392,11 +392,11 @@ end
 function Options:Init()
     if panel then return end
 
-    panel = CreateFrame("Frame", "CritScoopConfigPanel", UIParent)
+    panel = CreateFrame("Frame", "ScoopifyConfigPanel", UIParent)
     panel.name = L.ADDON_TITLE
     panel:SetScript("OnHide", HidePopupMenu)
 
-    local scrollFrame = CreateFrame("ScrollFrame", "CritScoopConfigScrollFrame", panel, "UIPanelScrollFrameTemplate")
+    local scrollFrame = CreateFrame("ScrollFrame", "ScoopifyConfigScrollFrame", panel, "UIPanelScrollFrameTemplate")
     scrollFrame:SetPoint("TOPLEFT", 0, -4)
     scrollFrame:SetPoint("BOTTOMRIGHT", -28, 4)
 
@@ -414,22 +414,22 @@ function Options:Init()
     y = CreateSectionHeader(content, L.SEC_GENERAL, y)
 
     CreateCheckbox(content, L.OPT_ACTIVE, 16, y,
-        function() return CritScoopDB.active end,
-        function(v) CritScoopDB.active = v end
+        function() return ScoopifyDB.active end,
+        function(v) ScoopifyDB.active = v end
     )
     CreateCheckbox(content, L.OPT_CHAT, 240, y,
-        function() return CritScoopDB.chat end,
-        function(v) CritScoopDB.chat = v end
+        function() return ScoopifyDB.chat end,
+        function(v) ScoopifyDB.chat = v end
     )
     y = y - 26
 
     CreateCheckbox(content, L.OPT_SHOW_UI, 16, y,
-        function() return CritScoopDB.showUI end,
-        function(v) CritScoopDB.showUI = v end
+        function() return ScoopifyDB.showUI end,
+        function(v) ScoopifyDB.showUI = v end
     )
     CreateCheckbox(content, L.OPT_LOCK_UI, 240, y,
-        function() return CritScoopDB.lockUI end,
-        function(v) CritScoopDB.lockUI = v end
+        function() return ScoopifyDB.lockUI end,
+        function(v) ScoopifyDB.lockUI = v end
     )
     y = y - 32
 
@@ -449,13 +449,13 @@ function Options:Init()
     colorButton.swatch:SetPoint("BOTTOMRIGHT", -1, 1)
 
     local function ApplyColor(r, g, b)
-        CritScoopDB.color = ns:RGBToHex(r, g, b)
+        ScoopifyDB.color = ns:RGBToHex(r, g, b)
         colorButton.swatch:SetColorTexture(r, g, b)
     end
 
     colorButton:SetScript("OnClick", function()
-        if not CritScoopDB or not ColorPickerFrame then return end
-        local r, g, b = ns:HexToRGB(CritScoopDB.color)
+        if not ScoopifyDB or not ColorPickerFrame then return end
+        local r, g, b = ns:HexToRGB(ScoopifyDB.color)
         if ColorPickerFrame.SetupColorPickerAndShow then
             ColorPickerFrame:SetupColorPickerAndShow({
                 r = r,
@@ -488,7 +488,7 @@ function Options:Init()
     end)
 
     refreshCallbacks[#refreshCallbacks + 1] = function()
-        local r, g, b = ns:HexToRGB(CritScoopDB.color)
+        local r, g, b = ns:HexToRGB(ScoopifyDB.color)
         colorButton.swatch:SetColorTexture(r, g, b)
     end
 
@@ -505,12 +505,12 @@ function Options:Init()
         { text = L.DISPLAY_BOTH, value = "both" },
         { text = L.DISPLAY_CHAR, value = "char" },
         { text = L.DISPLAY_TOTAL, value = "total" },
-    }, function() return CritScoopDB.displayMode end, function(v) CritScoopDB.displayMode = v end)
+    }, function() return ScoopifyDB.displayMode end, function(v) ScoopifyDB.displayMode = v end)
 
     y = CreateRadioRow(content, L.OPT_GROUP_FILTER, y, {
         { text = L.GROUP_AGGRO, value = "aggro" },
         { text = L.GROUP_ALWAYS, value = "always" },
-    }, function() return CritScoopDB.groupFilter end, function(v) CritScoopDB.groupFilter = v end)
+    }, function() return ScoopifyDB.groupFilter end, function(v) ScoopifyDB.groupFilter = v end)
 
     -- Section 2: Sounds
     y = CreateSectionHeader(content, L.SEC_SOUNDS, y - 4)
@@ -519,17 +519,17 @@ function Options:Init()
         { text = L.CHANNEL_MASTER, value = "Master" },
         { text = L.CHANNEL_SFX, value = "SFX" },
         { text = L.CHANNEL_DIALOG, value = "Dialog" },
-    }, function() return CritScoopDB.channel end, function(v) CritScoopDB.channel = v end)
+    }, function() return ScoopifyDB.channel end, function(v) ScoopifyDB.channel = v end)
 
     y = CreateRadioRow(content, L.OPT_SOUND_MODE, y, {
         { text = L.SOUND_MODE_SINGLE, value = "single" },
         { text = L.SOUND_MODE_RANDOM, value = "random" },
         { text = L.SOUND_MODE_PER_CHAR, value = "per_char" },
-    }, function() return CritScoopDB.soundMode end, function(v) CritScoopDB.soundMode = v end)
+    }, function() return ScoopifyDB.soundMode end, function(v) ScoopifyDB.soundMode = v end)
 
     y = CreateSoundSelectorRow(content, L.OPT_PRIMARY_SOUND, y, false,
-        function() return CritScoopDB.soundId end,
-        function(v) CritScoopDB.soundId = v end
+        function() return ScoopifyDB.soundId end,
+        function(v) ScoopifyDB.soundId = v end
     )
 
     y = CreateSoundSelectorRow(content, L.OPT_CHAR_SOUND, y, true,
@@ -544,8 +544,8 @@ function Options:Init()
     )
 
     y = CreateSoundSelectorRow(content, L.OPT_RECORD_SOUND, y, true,
-        function() return CritScoopDB.recordSoundId or "none" end,
-        function(v) CritScoopDB.recordSoundId = v end
+        function() return ScoopifyDB.recordSoundId or "none" end,
+        function(v) ScoopifyDB.recordSoundId = v end
     )
 
     -- Section 3: Random Sound Pool
@@ -633,7 +633,7 @@ function Options:Init()
     btnResetChar:SetScript("OnClick", function()
         local charData = ns:GetCharData()
         if StaticPopup_Show then
-            StaticPopup_Show("CRITSCOOP_CONFIRM_RESET_CHAR", string.format(L.CONFIRM_RESET_CHAR, charData.name))
+            StaticPopup_Show("SCOOPIFY_CONFIRM_RESET_CHAR", string.format(L.CONFIRM_RESET_CHAR, charData.name))
         else
             ns:ResetCharacter()
         end
@@ -645,7 +645,7 @@ function Options:Init()
     btnResetAll:SetText(L.BTN_RESET_ALL)
     btnResetAll:SetScript("OnClick", function()
         if StaticPopup_Show then
-            StaticPopup_Show("CRITSCOOP_CONFIRM_RESET_ALL")
+            StaticPopup_Show("SCOOPIFY_CONFIRM_RESET_ALL")
         else
             ns:ResetAll()
         end

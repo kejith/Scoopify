@@ -1,14 +1,14 @@
 ## Interface: 16001, 11509, 20506, 50504, 38002, 120105
-## Title: CritScoop
+## Title: Scoopify
 ## Notes: Critical hit counter (account-wide & per-character) with customizable and random sounds.
 ## Notes-deDE: Krit-Zähler (Account & pro Charakter) mit anpassbaren und zufälligen Sounds.
 ## Author: Kejith
 ## Version: 1.0.0
-## X-Website: https://github.com/kejith/CritScoop
-## SavedVariables: CritScoopDB
+## X-Website: https://github.com/kejith/Scoopify
+## SavedVariables: ScoopifyDB
 
 Locales.lua
 Sounds.lua
-CritScoop.lua
+Scoopify.lua
 UI.lua
 Options.lua

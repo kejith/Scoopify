@@ -85,8 +85,8 @@ function ns:FormatNumber(num)
 end
 
 function ns:Print(msg)
-    local color = (CritScoopDB and CritScoopDB.color) or DEFAULTS.color
-    print(color .. "[CritScoop]|r " .. tostring(msg))
+    local color = (ScoopifyDB and ScoopifyDB.color) or DEFAULTS.color
+    print(color .. "[Scoopify]|r " .. tostring(msg))
 end
 
 local function IsSecret(value)
@@ -129,29 +129,29 @@ function ns:GetDetectionLabel()
 end
 
 function ns:EnsureDB()
-    if type(CritScoopDB) ~= "table" then
-        CritScoopDB = CopyValue(DEFAULTS)
+    if type(ScoopifyDB) ~= "table" then
+        ScoopifyDB = CopyValue(DEFAULTS)
         return
     end
 
     for key, value in pairs(DEFAULTS) do
-        if CritScoopDB[key] == nil then
-            CritScoopDB[key] = CopyValue(value)
+        if ScoopifyDB[key] == nil then
+            ScoopifyDB[key] = CopyValue(value)
         end
     end
 
-    if type(CritScoopDB.soundPool) ~= "table" then
-        CritScoopDB.soundPool = CopyValue(DEFAULTS.soundPool)
+    if type(ScoopifyDB.soundPool) ~= "table" then
+        ScoopifyDB.soundPool = CopyValue(DEFAULTS.soundPool)
     end
-    if type(CritScoopDB.customSounds) ~= "table" then
-        CritScoopDB.customSounds = {}
+    if type(ScoopifyDB.customSounds) ~= "table" then
+        ScoopifyDB.customSounds = {}
     end
-    if type(CritScoopDB.characters) ~= "table" then
-        CritScoopDB.characters = {}
+    if type(ScoopifyDB.characters) ~= "table" then
+        ScoopifyDB.characters = {}
     end
-    CritScoopDB.totalScoops = tonumber(CritScoopDB.totalScoops) or 0
-    CritScoopDB.recordPlayer = tonumber(CritScoopDB.recordPlayer) or 0
-    CritScoopDB.schemaVersion = 1
+    ScoopifyDB.totalScoops = tonumber(ScoopifyDB.totalScoops) or 0
+    ScoopifyDB.recordPlayer = tonumber(ScoopifyDB.recordPlayer) or 0
+    ScoopifyDB.schemaVersion = 1
 end
 
 function ns:GetCharKey()
@@ -176,7 +176,7 @@ end
 function ns:GetCharData()
     self:EnsureDB()
     local key, name, realm = self:GetCharKey()
-    local entry = CritScoopDB.characters[key]
+    local entry = ScoopifyDB.characters[key]
     if type(entry) ~= "table" then
         entry = {
             name = name,
@@ -187,7 +187,7 @@ function ns:GetCharData()
             soundId = nil,
             lastSeen = 0,
         }
-        CritScoopDB.characters[key] = entry
+        ScoopifyDB.characters[key] = entry
     end
 
     entry.name = name
@@ -209,7 +209,7 @@ end
 function ns:GetSortedCharacters()
     self:EnsureDB()
     local list = {}
-    for key, data in pairs(CritScoopDB.characters) do
+    for key, data in pairs(ScoopifyDB.characters) do
         if type(data) == "table" then
             list[#list + 1] = {
                 key = key,
@@ -250,11 +250,11 @@ end
 
 function ns:ResetAll()
     self:EnsureDB()
-    CritScoopDB.totalScoops = 0
-    CritScoopDB.recordPlayer = 0
-    CritScoopDB.recordChar = ""
+    ScoopifyDB.totalScoops = 0
+    ScoopifyDB.recordPlayer = 0
+    ScoopifyDB.recordChar = ""
     self.sessionScoops = 0
-    for _, charData in pairs(CritScoopDB.characters) do
+    for _, charData in pairs(ScoopifyDB.characters) do
         if type(charData) == "table" then
             charData.scoops = 0
             charData.record = 0
@@ -276,7 +276,7 @@ end
 
 function ns:PrintStats()
     local charData = self:GetCharData()
-    local holder = (CritScoopDB.recordChar and CritScoopDB.recordChar ~= "") and (" (" .. CritScoopDB.recordChar .. ")") or ""
+    local holder = (ScoopifyDB.recordChar and ScoopifyDB.recordChar ~= "") and (" (" .. ScoopifyDB.recordChar .. ")") or ""
     self:Print(L.STATS_HEADER)
     print(string.format(
         L.STATS_CHAR,
@@ -287,8 +287,8 @@ function ns:PrintStats()
     ))
     print(string.format(
         L.STATS_TOTAL,
-        self:FormatNumber(CritScoopDB.totalScoops),
-        self:FormatNumber(CritScoopDB.recordPlayer),
+        self:FormatNumber(ScoopifyDB.totalScoops),
+        self:FormatNumber(ScoopifyDB.recordPlayer),
         holder
     ))
 end
@@ -308,7 +308,7 @@ local function FlushMessages()
     critBatch.charRecord = false
     critBatch.globalRecord = false
 
-    CritScoopDB.totalScoops = (CritScoopDB.totalScoops or 0) + count
+    ScoopifyDB.totalScoops = (ScoopifyDB.totalScoops or 0) + count
     charData.scoops = (charData.scoops or 0) + count
     ns.sessionScoops = (ns.sessionScoops or 0) + count
 
@@ -322,8 +322,8 @@ local function FlushMessages()
         ns.Options:RefreshSummary()
     end
 
-    if CritScoopDB.chat then
-        local color = CritScoopDB.color or DEFAULTS.color
+    if ScoopifyDB.chat then
+        local color = ScoopifyDB.color or DEFAULTS.color
         local baseText = count == 1 and L.CRIT_SINGLE or string.format(L.CRIT_MULTI, count)
         local sumText = ""
         if sum > 0 then
@@ -341,7 +341,7 @@ local function FlushMessages()
         local counterText = string.format(
             L.COUNTER_SUFFIX,
             ns:FormatNumber(charData.scoops),
-            ns:FormatNumber(CritScoopDB.totalScoops)
+            ns:FormatNumber(ScoopifyDB.totalScoops)
         )
         print(color .. baseText .. sumText .. recordText .. counterText .. "|r")
     end
@@ -359,9 +359,9 @@ function ns:RegisterCrit(amount)
             critBatch.charRecord = true
             isRecord = true
         end
-        if amount > (CritScoopDB.recordPlayer or 0) then
-            CritScoopDB.recordPlayer = amount
-            CritScoopDB.recordChar = charData.name
+        if amount > (ScoopifyDB.recordPlayer or 0) then
+            ScoopifyDB.recordPlayer = amount
+            ScoopifyDB.recordChar = charData.name
             critBatch.globalRecord = true
             isRecord = true
         end
@@ -384,7 +384,7 @@ function ns:RegisterCrit(amount)
 end
 
 local function HandleCLEU()
-    if not CritScoopDB or not CritScoopDB.active then return end
+    if not ScoopifyDB or not ScoopifyDB.active then return end
     if not ns:IsCLEUActive() then return end
 
     local getInfo = GetCLEUInfoFunc()
@@ -414,7 +414,7 @@ local function HandleCLEU()
 end
 
 local function HandleUnitCombat(unit, action, flag, amount)
-    if not CritScoopDB or not CritScoopDB.active then return end
+    if not ScoopifyDB or not ScoopifyDB.active then return end
     if ns:IsCLEUActive() then return end
 
     flag = ReadValue(flag)
@@ -425,7 +425,7 @@ local function HandleUnitCombat(unit, action, flag, amount)
     if unit ~= "target" or action ~= "WOUND" then return end
     if UnitAffectingCombat and not UnitAffectingCombat("player") then return end
 
-    if CritScoopDB.groupFilter == "always" then
+    if ScoopifyDB.groupFilter == "always" then
         ns:RegisterCrit(ReadNumber(amount))
     else
         local inGroup = IsInGroup and IsInGroup()
@@ -473,7 +473,7 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
             L.LOADED_MSG,
             ns.VERSION,
             ns:FormatNumber(charData.scoops),
-            ns:FormatNumber(CritScoopDB.totalScoops)
+            ns:FormatNumber(ScoopifyDB.totalScoops)
         ))
     elseif event == "COMBAT_LOG_EVENT_UNFILTERED" then
         HandleCLEU()
@@ -487,9 +487,9 @@ ns.FlushMessages = FlushMessages
 ns.HandleCLEU = HandleCLEU
 ns.HandleUnitCombat = HandleUnitCombat
 
-SLASH_CRITSCOOP1 = "/critscoop"
-SLASH_CRITSCOOP2 = "/scoop"
-SlashCmdList["CRITSCOOP"] = function(rawMsg)
+SLASH_SCOOPIFY1 = "/scoopify"
+SLASH_SCOOPIFY2 = "/scoop"
+SlashCmdList["SCOOPIFY"] = function(rawMsg)
     ns:EnsureDB()
     local msg = (rawMsg or ""):match("^%s*(.-)%s*$")
     local cmd, rest = msg:match("^(%S+)%s*(.-)$")
@@ -497,20 +497,20 @@ SlashCmdList["CRITSCOOP"] = function(rawMsg)
     rest = rest or ""
 
     if cmd == "on" then
-        CritScoopDB.active = true
+        ScoopifyDB.active = true
         ns:Print(L.ENABLED_MSG)
         ns:NotifyVisuals()
     elseif cmd == "off" then
-        CritScoopDB.active = false
+        ScoopifyDB.active = false
         ns:Print(L.DISABLED_MSG)
         ns:NotifyVisuals()
     elseif cmd == "ui" then
-        CritScoopDB.showUI = not CritScoopDB.showUI
-        ns:Print(CritScoopDB.showUI and L.HUD_SHOWN_MSG or L.HUD_HIDDEN_MSG)
+        ScoopifyDB.showUI = not ScoopifyDB.showUI
+        ns:Print(ScoopifyDB.showUI and L.HUD_SHOWN_MSG or L.HUD_HIDDEN_MSG)
         ns:NotifyVisuals()
     elseif cmd == "lock" then
-        CritScoopDB.lockUI = not CritScoopDB.lockUI
-        ns:Print(CritScoopDB.lockUI and L.HUD_LOCKED_MSG or L.HUD_UNLOCKED_MSG)
+        ScoopifyDB.lockUI = not ScoopifyDB.lockUI
+        ns:Print(ScoopifyDB.lockUI and L.HUD_LOCKED_MSG or L.HUD_UNLOCKED_MSG)
         ns:NotifyVisuals()
     elseif cmd == "menu" or cmd == "config" or cmd == "options" then
         if ns.Options and ns.Options.Open then
@@ -523,16 +523,16 @@ SlashCmdList["CRITSCOOP"] = function(rawMsg)
     elseif cmd == "mode" then
         local modeArg = rest:lower()
         if modeArg == "single" then
-            CritScoopDB.soundMode = "single"
+            ScoopifyDB.soundMode = "single"
         elseif modeArg == "random" then
-            CritScoopDB.soundMode = "random"
+            ScoopifyDB.soundMode = "random"
         elseif modeArg == "char" or modeArg == "per_char" then
-            CritScoopDB.soundMode = "per_char"
+            ScoopifyDB.soundMode = "per_char"
         else
             ns:Print("Modes: single | random | char")
             return
         end
-        ns:Print(L.TT_SOUND_MODE .. ": " .. ns.Sounds:GetModeLabel(CritScoopDB.soundMode))
+        ns:Print(L.TT_SOUND_MODE .. ": " .. ns.Sounds:GetModeLabel(ScoopifyDB.soundMode))
         ns:NotifyVisuals()
     elseif cmd == "addsound" then
         local filePart, namePart = rest:match("^(%S+)%s*(.-)$")
@@ -551,7 +551,7 @@ SlashCmdList["CRITSCOOP"] = function(rawMsg)
             ns:ResetAll()
         elseif target == "all" then
             if StaticPopup_Show then
-                StaticPopup_Show("CRITSCOOP_CONFIRM_RESET_ALL")
+                StaticPopup_Show("SCOOPIFY_CONFIRM_RESET_ALL")
             else
                 ns:ResetAll()
             end

@@ -114,8 +114,8 @@ function Sounds:GetAll()
         byId[entry.id] = entry
     end
 
-    if CritScoopDB and type(CritScoopDB.customSounds) == "table" then
-        for _, custom in ipairs(CritScoopDB.customSounds) do
+    if ScoopifyDB and type(ScoopifyDB.customSounds) == "table" then
+        for _, custom in ipairs(ScoopifyDB.customSounds) do
             if custom.id and custom.name and not byId[custom.id] then
                 local entry = {
                     id = custom.id,
@@ -175,7 +175,7 @@ function Sounds:AddCustom(rawInput, customName)
     local parsed = self:NormalizeInput(rawInput)
     if not parsed then return nil, L.CUSTOM_INVALID end
 
-    CritScoopDB.customSounds = CritScoopDB.customSounds or {}
+    ScoopifyDB.customSounds = ScoopifyDB.customSounds or {}
     local name = (type(customName) == "string" and customName:match("^%s*(.-)%s*$")) or ""
     if name == "" then
         name = parsed.defaultName
@@ -197,30 +197,30 @@ function Sounds:AddCustom(rawInput, customName)
         path = parsed.path,
         kit = parsed.kit,
     }
-    table.insert(CritScoopDB.customSounds, entry)
+    table.insert(ScoopifyDB.customSounds, entry)
 
-    CritScoopDB.soundPool = CritScoopDB.soundPool or {}
-    CritScoopDB.soundPool[id] = true
+    ScoopifyDB.soundPool = ScoopifyDB.soundPool or {}
+    ScoopifyDB.soundPool[id] = true
 
     return entry
 end
 
 function Sounds:RemoveCustom(id)
-    if not CritScoopDB or type(CritScoopDB.customSounds) ~= "table" then return nil end
-    for i, entry in ipairs(CritScoopDB.customSounds) do
+    if not ScoopifyDB or type(ScoopifyDB.customSounds) ~= "table" then return nil end
+    for i, entry in ipairs(ScoopifyDB.customSounds) do
         if entry.id == id then
-            table.remove(CritScoopDB.customSounds, i)
-            if CritScoopDB.soundPool then
-                CritScoopDB.soundPool[id] = nil
+            table.remove(ScoopifyDB.customSounds, i)
+            if ScoopifyDB.soundPool then
+                ScoopifyDB.soundPool[id] = nil
             end
-            if CritScoopDB.soundId == id then
-                CritScoopDB.soundId = "scoops_classic"
+            if ScoopifyDB.soundId == id then
+                ScoopifyDB.soundId = "scoops_classic"
             end
-            if CritScoopDB.recordSoundId == id then
-                CritScoopDB.recordSoundId = "none"
+            if ScoopifyDB.recordSoundId == id then
+                ScoopifyDB.recordSoundId = "none"
             end
-            if CritScoopDB.characters then
-                for _, charData in pairs(CritScoopDB.characters) do
+            if ScoopifyDB.characters then
+                for _, charData in pairs(ScoopifyDB.characters) do
                     if charData.soundId == id then
                         charData.soundId = nil
                     end
@@ -235,7 +235,7 @@ end
 function Sounds:GetEnabledPool()
     local list = self:GetAll()
     local pool = {}
-    local enabledMap = (CritScoopDB and CritScoopDB.soundPool) or {}
+    local enabledMap = (ScoopifyDB and ScoopifyDB.soundPool) or {}
     for _, entry in ipairs(list) do
         if enabledMap[entry.id] then
             pool[#pool + 1] = entry
@@ -247,7 +247,7 @@ end
 function Sounds:PickRandomSound()
     local pool = self:GetEnabledPool()
     if #pool == 0 then
-        return self:GetById(CritScoopDB and CritScoopDB.soundId) or BUILTIN_SOUNDS[1]
+        return self:GetById(ScoopifyDB and ScoopifyDB.soundId) or BUILTIN_SOUNDS[1]
     end
     if #pool == 1 then
         self.lastRandomId = pool[1].id
@@ -267,16 +267,16 @@ function Sounds:PickRandomSound()
 end
 
 function Sounds:ResolveCritSound(isRecord)
-    if not CritScoopDB then return BUILTIN_SOUNDS[1] end
+    if not ScoopifyDB then return BUILTIN_SOUNDS[1] end
 
-    if isRecord and CritScoopDB.recordSoundId and CritScoopDB.recordSoundId ~= "none" then
-        local recordEntry = self:GetById(CritScoopDB.recordSoundId)
+    if isRecord and ScoopifyDB.recordSoundId and ScoopifyDB.recordSoundId ~= "none" then
+        local recordEntry = self:GetById(ScoopifyDB.recordSoundId)
         if recordEntry then
             return recordEntry
         end
     end
 
-    local mode = CritScoopDB.soundMode or "single"
+    local mode = ScoopifyDB.soundMode or "single"
     if mode == "random" then
         return self:PickRandomSound()
     elseif mode == "per_char" then
@@ -289,12 +289,12 @@ function Sounds:ResolveCritSound(isRecord)
         end
     end
 
-    return self:GetById(CritScoopDB.soundId) or BUILTIN_SOUNDS[1]
+    return self:GetById(ScoopifyDB.soundId) or BUILTIN_SOUNDS[1]
 end
 
 function Sounds:PlayEntry(entry, reportError)
     if not entry then return false end
-    local channel = (CritScoopDB and CritScoopDB.channel) or "Master"
+    local channel = (ScoopifyDB and ScoopifyDB.channel) or "Master"
 
     local played = false
     if entry.kind == "kit" and entry.kit then
