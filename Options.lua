@@ -279,7 +279,7 @@ local function UpdateContentHeight()
     if not content then return end
     local poolH = poolContainer and poolContainer:GetHeight() or 120
     local customH = customContainer and customContainer:GetHeight() or 24
-    content:SetHeight(670 + poolH + customH)
+    content:SetHeight(725 + poolH + customH)
 end
 
 local function RebuildCustomSoundList()
@@ -358,11 +358,13 @@ function Options:RefreshSummary()
     summaryText:SetText(string.format(
         L.SUMMARY_LINE,
         ns:FormatNumber(charData.currentScoops),
+        ns:FormatNumber(charData.currentDamageScoops),
+        ns:FormatNumber(charData.currentHealScoops),
         charData.name,
         ns:FormatNumber(charData.scoops),
-        ns:FormatNumber(charData.record),
-        ns:FormatNumber(ScoopifyDB.totalScoops),
-        ns:FormatNumber(ScoopifyDB.recordPlayer)
+        ns:FormatNumber(charData.damageScoops),
+        ns:FormatNumber(charData.healScoops),
+        ns:FormatNumber(ScoopifyDB.totalScoops)
     ))
 end
 
@@ -436,6 +438,16 @@ function Options:Init()
         function() return ScoopifyDB.lockUI end,
         function(v) ScoopifyDB.lockUI = v end
     )
+    y = y - 26
+
+    CreateCheckbox(content, L.OPT_TRACK_DAMAGE, 16, y,
+        function() return ScoopifyDB.trackDamage ~= false end,
+        function(v) ScoopifyDB.trackDamage = v end
+    )
+    CreateCheckbox(content, L.OPT_TRACK_HEAL, 240, y,
+        function() return ScoopifyDB.trackHeal ~= false end,
+        function(v) ScoopifyDB.trackHeal = v end
+    )
     y = y - 32
 
     -- Color picker
@@ -508,6 +520,7 @@ function Options:Init()
 
     y = CreateRadioRow(content, L.OPT_DISPLAY_MODE, y, {
         { text = L.DISPLAY_ALL, value = "all" },
+        { text = L.DISPLAY_SPLIT, value = "split" },
         { text = L.DISPLAY_CURRENT, value = "current" },
         { text = L.DISPLAY_BOTH, value = "both" },
         { text = L.DISPLAY_CHAR, value = "char" },
@@ -548,6 +561,11 @@ function Options:Init()
             local c = ns:GetCharData()
             c.soundId = (v ~= "none") and v or nil
         end
+    )
+
+    y = CreateSoundSelectorRow(content, L.OPT_HEAL_SOUND, y, true,
+        function() return ScoopifyDB.healSoundId or "none" end,
+        function(v) ScoopifyDB.healSoundId = v end
     )
 
     y = CreateSoundSelectorRow(content, L.OPT_RECORD_SOUND, y, true,

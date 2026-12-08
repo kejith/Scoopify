@@ -6,7 +6,7 @@ ns.UI = UI
 
 local ICON_PATH = "Interface\\AddOns\\" .. addonName .. "\\Media\\Icon"
 local HEADER_HEIGHT = 28
-local DEFAULT_WIDTH = 224
+local DEFAULT_WIDTH = 228
 
 local function HasAtlas(name)
     return C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(name) ~= nil
@@ -22,7 +22,7 @@ local function ApplyAtlasOrColor(tex, atlasName, r, g, b, a)
 end
 
 local frame = CreateFrame("Frame", "ScoopifyCounterFrame", UIParent, "BackdropTemplate")
-frame:SetSize(DEFAULT_WIDTH, 76)
+frame:SetSize(DEFAULT_WIDTH, 92)
 frame:SetPoint("CENTER", 0, 150)
 frame:SetMovable(true)
 frame:EnableMouse(true)
@@ -57,7 +57,6 @@ headerTitle:SetJustifyH("LEFT")
 headerTitle:SetText(L.ADDON_TITLE)
 headerTitle:SetTextColor(1, 0.82, 0)
 
--- Helper for compact header button tooltip
 local function AttachButtonTooltip(btn, text)
     btn:SetScript("OnEnter", function(self)
         if not GameTooltip then return end
@@ -70,7 +69,7 @@ local function AttachButtonTooltip(btn, text)
     end)
 end
 
--- Button 1 (rightmost): Collapse / Expand (exact WoW Forever DamageMeter button)
+-- Button 1 (rightmost): Collapse / Expand (native WoW Forever DamageMeter button)
 local minimizeBtn = CreateFrame("Button", nil, frame)
 minimizeBtn:SetSize(18, 19)
 minimizeBtn:SetPoint("RIGHT", headerBg, "RIGHT", -4, 1)
@@ -99,7 +98,7 @@ minimizeBtn:SetScript("OnClick", function()
     UI:Update()
 end)
 
--- Button 2: Settings gear (exact WoW Forever DamageMeter gear button)
+-- Button 2: Settings gear (native WoW Forever DamageMeter gear button)
 local settingsBtn = CreateFrame("Button", nil, frame)
 settingsBtn:SetSize(20, 20)
 settingsBtn:SetPoint("RIGHT", minimizeBtn, "LEFT", -2, 0)
@@ -123,7 +122,7 @@ settingsBtn:SetScript("OnClick", function()
     end
 end)
 
--- Button 3: Reset Current counter (styled in matching dark beveled button frame)
+-- Button 3: Reset Current counter
 local resetBtn = CreateFrame("Button", nil, frame)
 resetBtn:SetSize(20, 20)
 resetBtn:SetPoint("RIGHT", settingsBtn, "LEFT", -2, 0)
@@ -154,7 +153,6 @@ resetBtn:SetScript("OnClick", function()
     ns:ResetCurrent()
 end)
 
--- Anchor title right edge cleanly before the buttons
 headerTitle:SetPoint("RIGHT", resetBtn, "LEFT", -4, 0)
 
 -- Body container (hidden when minimized)
@@ -169,7 +167,7 @@ if usingNativeBody then
     bodyBg:SetAlpha(0.82)
 end
 
--- Subtle primary row bar background (like a DamageMeter entry row)
+-- Row 1 bar (primary counter or Damage bar in split mode)
 local primaryRowBg = body:CreateTexture(nil, "BACKGROUND", nil, 1)
 primaryRowBg:SetPoint("TOPLEFT", body, "TOPLEFT", 5, -5)
 primaryRowBg:SetPoint("TOPRIGHT", body, "TOPRIGHT", -5, -5)
@@ -180,13 +178,40 @@ else
     primaryRowBg:SetAlpha(0.75)
 end
 
--- Warm crit glow overlay (additive pulse on crits & gold glow on new records)
+-- Row 2 bar (used in DMG / HEAL Split mode for Heal crits)
+local secondRowBg = body:CreateTexture(nil, "BACKGROUND", nil, 1)
+secondRowBg:SetPoint("TOPLEFT", primaryRowBg, "BOTTOMLEFT", 0, -3)
+secondRowBg:SetPoint("TOPRIGHT", primaryRowBg, "BOTTOMRIGHT", 0, -3)
+secondRowBg:SetHeight(22)
+if not ApplyAtlasOrColor(secondRowBg, "ui-damagemeters-bar-shadowbg", 0.06, 0.14, 0.09, 0.55) then
+    secondRowBg:SetColorTexture(0.06, 0.14, 0.09, 0.55)
+else
+    secondRowBg:SetAlpha(0.75)
+end
+secondRowBg:Hide()
+
+local secondRowTint = body:CreateTexture(nil, "BACKGROUND", nil, 2)
+secondRowTint:SetAllPoints(secondRowBg)
+secondRowTint:SetColorTexture(0.16, 0.65, 0.35, 0.22)
+secondRowTint:Hide()
+
+local primaryRowTint = body:CreateTexture(nil, "BACKGROUND", nil, 2)
+primaryRowTint:SetAllPoints(primaryRowBg)
+primaryRowTint:SetColorTexture(0.85, 0.45, 0.12, 0.2)
+primaryRowTint:Hide()
+
+-- Additive crit flash overlays
 local flashGlow = body:CreateTexture(nil, "ARTWORK", nil, 2)
-flashGlow:SetPoint("TOPLEFT", primaryRowBg, "TOPLEFT", 0, 0)
-flashGlow:SetPoint("BOTTOMRIGHT", primaryRowBg, "BOTTOMRIGHT", 0, 0)
+flashGlow:SetAllPoints(primaryRowBg)
 flashGlow:SetColorTexture(1, 0.82, 0, 0)
 flashGlow:SetBlendMode("ADD")
 flashGlow:Hide()
+
+local flashGlowHeal = body:CreateTexture(nil, "ARTWORK", nil, 2)
+flashGlowHeal:SetAllPoints(secondRowBg)
+flashGlowHeal:SetColorTexture(0.2, 0.9, 0.45, 0)
+flashGlowHeal:SetBlendMode("ADD")
+flashGlowHeal:Hide()
 
 local dragBorder = frame:CreateTexture(nil, "OVERLAY")
 dragBorder:SetPoint("TOPLEFT", headerBg, "TOPLEFT", 0, 0)
@@ -209,6 +234,33 @@ if valueFont then
 end
 primaryValue:SetTextColor(1, 0.84, 0.12)
 
+local secondLabel = body:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+secondLabel:SetPoint("LEFT", secondRowBg, "LEFT", 7, 0)
+secondLabel:SetJustifyH("LEFT")
+secondLabel:SetTextColor(0.6, 0.95, 0.72)
+secondLabel:Hide()
+
+local secondValue = body:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+secondValue:SetPoint("RIGHT", secondRowBg, "RIGHT", -7, 0)
+secondValue:SetJustifyH("RIGHT")
+if valueFont then
+    secondValue:SetFont(valueFont, 15, "OUTLINE")
+end
+secondValue:SetTextColor(0.35, 0.95, 0.55)
+secondValue:Hide()
+
+-- Compact DMG / HEAL split strip (used in "all" mode)
+local splitLeft = body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+splitLeft:SetPoint("TOPLEFT", primaryRowBg, "BOTTOMLEFT", 4, -4)
+splitLeft:SetJustifyH("LEFT")
+splitLeft:Hide()
+
+local splitRight = body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+splitRight:SetPoint("TOPRIGHT", primaryRowBg, "BOTTOMRIGHT", -4, -4)
+splitRight:SetJustifyH("RIGHT")
+splitRight:Hide()
+
+-- Totals footer (Char / Account)
 local secondaryLeft = body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 secondaryLeft:SetPoint("TOPLEFT", primaryRowBg, "BOTTOMLEFT", 4, -5)
 secondaryLeft:SetJustifyH("LEFT")
@@ -252,6 +304,8 @@ function UI:Update()
 
     local charData = ns:GetCharData()
     local currentStr = ns:FormatNumber(charData.currentScoops)
+    local curDmgStr = ns:FormatNumber(charData.currentDamageScoops)
+    local curHealStr = ns:FormatNumber(charData.currentHealScoops)
     local charStr = ns:FormatNumber(charData.scoops)
     local totalStr = ns:FormatNumber(ScoopifyDB.totalScoops)
     local mode = ScoopifyDB.displayMode or "all"
@@ -269,27 +323,60 @@ function UI:Update()
         body:Show()
         headerTitle:SetText(L.ADDON_TITLE)
 
-        if mode == "current" then
+        -- Reset optional elements
+        primaryRowTint:Hide()
+        secondRowBg:Hide()
+        secondRowTint:Hide()
+        secondLabel:Hide()
+        secondValue:Hide()
+        splitLeft:Hide()
+        splitRight:Hide()
+        secondaryLeft:Hide()
+        secondaryRight:Hide()
+        primaryLabel:SetTextColor(0.95, 0.86, 0.62)
+        primaryValue:SetTextColor(1, 0.84, 0.12)
+
+        if mode == "split" then
+            primaryRowTint:Show()
+            primaryLabel:SetText(L.HUD_DAMAGE_FULL)
+            primaryLabel:SetTextColor(1, 0.78, 0.45)
+            primaryValue:SetText(curDmgStr)
+
+            secondRowBg:Show()
+            secondRowTint:Show()
+            secondLabel:SetText(L.HUD_HEAL_FULL)
+            secondLabel:Show()
+            secondValue:SetText(curHealStr)
+            secondValue:Show()
+
+            secondaryLeft:ClearAllPoints()
+            secondaryLeft:SetPoint("TOPLEFT", secondRowBg, "BOTTOMLEFT", 4, -5)
+            secondaryRight:ClearAllPoints()
+            secondaryRight:SetPoint("TOPRIGHT", secondRowBg, "BOTTOMRIGHT", -4, -5)
+            secondaryLeft:SetText(L.HUD_CHAR_LABEL .. ": |cffffffff" .. charStr .. "|r")
+            secondaryRight:SetText(L.HUD_TOTAL_LABEL .. ": |cffffd100" .. totalStr .. "|r")
+            secondaryLeft:Show()
+            secondaryRight:Show()
+            frame:SetHeight(HEADER_HEIGHT + 73)
+        elseif mode == "current" then
             primaryLabel:SetText(L.HUD_CURRENT_LABEL)
             primaryValue:SetText(currentStr)
-            secondaryLeft:Hide()
-            secondaryRight:Hide()
             frame:SetHeight(HEADER_HEIGHT + 30)
         elseif mode == "char" then
             primaryLabel:SetText(L.HUD_CHAR_LABEL)
             primaryValue:SetText(charStr)
-            secondaryLeft:Hide()
-            secondaryRight:Hide()
             frame:SetHeight(HEADER_HEIGHT + 30)
         elseif mode == "total" then
             primaryLabel:SetText(L.HUD_TOTAL_LABEL)
             primaryValue:SetText(totalStr)
-            secondaryLeft:Hide()
-            secondaryRight:Hide()
             frame:SetHeight(HEADER_HEIGHT + 30)
         elseif mode == "both" then
             primaryLabel:SetText(L.HUD_CHAR_LABEL)
             primaryValue:SetText(charStr)
+            secondaryLeft:ClearAllPoints()
+            secondaryLeft:SetPoint("TOPLEFT", primaryRowBg, "BOTTOMLEFT", 4, -5)
+            secondaryRight:ClearAllPoints()
+            secondaryRight:SetPoint("TOPRIGHT", primaryRowBg, "BOTTOMRIGHT", -4, -5)
             secondaryLeft:SetText(L.HUD_TOTAL_LABEL .. ":")
             secondaryRight:SetText("|cffffd100" .. totalStr .. "|r")
             secondaryLeft:Show()
@@ -298,18 +385,41 @@ function UI:Update()
         else
             primaryLabel:SetText(L.HUD_CURRENT_LABEL)
             primaryValue:SetText(currentStr)
+
+            local showSplit = (ScoopifyDB.trackDamage ~= false) and (ScoopifyDB.trackHeal ~= false)
+            if showSplit then
+                splitLeft:SetText("|cffffa64d" .. L.HUD_DAMAGE_LABEL .. ":|r |cffffffff" .. curDmgStr .. "|r")
+                splitRight:SetText("|cff4ce68a" .. L.HUD_HEAL_LABEL .. ":|r |cffffffff" .. curHealStr .. "|r")
+                splitLeft:Show()
+                splitRight:Show()
+
+                secondaryLeft:ClearAllPoints()
+                secondaryLeft:SetPoint("TOPLEFT", splitLeft, "BOTTOMLEFT", 0, -4)
+                secondaryRight:ClearAllPoints()
+                secondaryRight:SetPoint("TOPRIGHT", splitRight, "BOTTOMRIGHT", 0, -4)
+                frame:SetHeight(HEADER_HEIGHT + 64)
+            else
+                secondaryLeft:ClearAllPoints()
+                secondaryLeft:SetPoint("TOPLEFT", primaryRowBg, "BOTTOMLEFT", 4, -5)
+                secondaryRight:ClearAllPoints()
+                secondaryRight:SetPoint("TOPRIGHT", primaryRowBg, "BOTTOMRIGHT", -4, -5)
+                frame:SetHeight(HEADER_HEIGHT + 48)
+            end
+
             secondaryLeft:SetText(L.HUD_CHAR_LABEL .. ": |cffffffff" .. charStr .. "|r")
             secondaryRight:SetText(L.HUD_TOTAL_LABEL .. ": |cffffd100" .. totalStr .. "|r")
             secondaryLeft:Show()
             secondaryRight:Show()
-            frame:SetHeight(HEADER_HEIGHT + 48)
         end
 
         local row1W = (primaryLabel:GetStringWidth() or 60) + (primaryValue:GetStringWidth() or 30) + 38
+        local splitW = splitLeft:IsShown()
+            and ((splitLeft:GetStringWidth() or 0) + (splitRight:GetStringWidth() or 0) + 36)
+            or 0
         local row2W = secondaryLeft:IsShown()
             and ((secondaryLeft:GetStringWidth() or 0) + (secondaryRight:GetStringWidth() or 0) + 36)
             or 0
-        frame:SetWidth(math.max(DEFAULT_WIDTH, math.floor(math.max(row1W, row2W))))
+        frame:SetWidth(math.max(DEFAULT_WIDTH, math.floor(math.max(row1W, splitW, row2W))))
     end
 
     if ScoopifyDB.active then
@@ -319,30 +429,43 @@ function UI:Update()
     end
 end
 
-function UI:Flash(isRecord)
+function UI:Flash(isRecord, kind)
     if not frame:IsShown() then return end
     flashToken = flashToken + 1
     local myToken = flashToken
+    local isHeal = (kind == "heal")
 
     if body:IsShown() then
+        local targetGlow = (isHeal and secondRowBg:IsShown()) and flashGlowHeal or flashGlow
         if isRecord then
-            flashGlow:SetColorTexture(1, 0.82, 0.1, 0.55)
-            primaryValue:SetTextColor(1, 0.96, 0.55)
+            targetGlow:SetColorTexture(1, 0.82, 0.1, 0.55)
+        elseif isHeal then
+            targetGlow:SetColorTexture(0.2, 0.9, 0.45, 0.4)
         else
             local r, g, b = ns:HexToRGB(ScoopifyDB and ScoopifyDB.color)
-            flashGlow:SetColorTexture(r, g, b, 0.35)
-            primaryValue:SetTextColor(1, 0.92, 0.45)
+            targetGlow:SetColorTexture(r, g, b, 0.35)
         end
-        flashGlow:Show()
+        targetGlow:Show()
+        if isHeal and secondValue:IsShown() then
+            secondValue:SetTextColor(0.75, 1, 0.85)
+        else
+            primaryValue:SetTextColor(1, 0.96, 0.55)
+        end
     else
-        headerTitle:SetTextColor(1, 1, 0.65)
+        if isHeal then
+            headerTitle:SetTextColor(0.4, 1, 0.65)
+        else
+            headerTitle:SetTextColor(1, 1, 0.65)
+        end
     end
 
     if C_Timer and C_Timer.After then
         C_Timer.After(isRecord and 0.65 or 0.25, function()
             if myToken ~= flashToken then return end
             flashGlow:Hide()
+            flashGlowHeal:Hide()
             primaryValue:SetTextColor(1, 0.84, 0.12)
+            secondValue:SetTextColor(0.35, 0.95, 0.55)
             headerTitle:SetTextColor(1, 0.82, 0)
         end)
     end
@@ -392,19 +515,34 @@ frame:SetScript("OnEnter", function(self)
     GameTooltip:AddLine(" ")
 
     GameTooltip:AddDoubleLine(L.TT_CURRENT .. ":", ns:FormatNumber(charData.currentScoops), 1, 1, 1, 0.3, 1, 0.5)
+    GameTooltip:AddDoubleLine("  " .. L.HUD_DAMAGE_FULL .. " / " .. L.HUD_HEAL_FULL .. ":",
+        string.format(L.TT_BREAKDOWN, ns:FormatNumber(charData.currentDamageScoops), ns:FormatNumber(charData.currentHealScoops)),
+        0.75, 0.75, 0.75, 0.95, 0.95, 0.95)
     GameTooltip:AddDoubleLine(L.TT_SESSION .. ":", ns:FormatNumber(ns.sessionScoops), 0.8, 0.8, 0.8, 1, 1, 1)
     GameTooltip:AddLine(" ")
 
     GameTooltip:AddDoubleLine(L.TT_THIS_CHAR .. " (" .. charData.name .. "):", ns:FormatNumber(charData.scoops), 1, 1, 1, 1, 0.82, 0)
-    GameTooltip:AddDoubleLine(L.TT_CHAR_RECORD .. ":", ns:FormatNumber(charData.record), 0.8, 0.8, 0.8, 1, 1, 1)
+    GameTooltip:AddDoubleLine("  " .. L.HUD_DAMAGE_FULL .. " / " .. L.HUD_HEAL_FULL .. ":",
+        string.format(L.TT_BREAKDOWN, ns:FormatNumber(charData.damageScoops), ns:FormatNumber(charData.healScoops)),
+        0.75, 0.75, 0.75, 0.95, 0.95, 0.95)
+    GameTooltip:AddDoubleLine(L.TT_CHAR_RECORD .. ":", ns:FormatNumber(charData.record), 0.8, 0.8, 0.8, 1, 0.78, 0.45)
+    GameTooltip:AddDoubleLine(L.TT_CHAR_HEAL_RECORD .. ":", ns:FormatNumber(charData.recordHeal), 0.8, 0.8, 0.8, 0.35, 0.95, 0.55)
 
     GameTooltip:AddLine(" ")
     GameTooltip:AddDoubleLine(L.TT_ACCOUNT_TOTAL .. ":", ns:FormatNumber(ScoopifyDB.totalScoops), 1, 1, 1, 0.2, 0.85, 1)
+    GameTooltip:AddDoubleLine("  " .. L.HUD_DAMAGE_FULL .. " / " .. L.HUD_HEAL_FULL .. ":",
+        string.format(L.TT_BREAKDOWN, ns:FormatNumber(ScoopifyDB.totalDamageScoops), ns:FormatNumber(ScoopifyDB.totalHealScoops)),
+        0.75, 0.75, 0.75, 0.95, 0.95, 0.95)
     local globalRecStr = ns:FormatNumber(ScoopifyDB.recordPlayer)
     if ScoopifyDB.recordChar and ScoopifyDB.recordChar ~= "" then
         globalRecStr = globalRecStr .. " (" .. ScoopifyDB.recordChar .. ")"
     end
     GameTooltip:AddDoubleLine(L.TT_ACCOUNT_RECORD .. ":", globalRecStr, 0.8, 0.8, 0.8, 1, 0.82, 0)
+    local globalHealRecStr = ns:FormatNumber(ScoopifyDB.recordHeal)
+    if ScoopifyDB.recordHealChar and ScoopifyDB.recordHealChar ~= "" then
+        globalHealRecStr = globalHealRecStr .. " (" .. ScoopifyDB.recordHealChar .. ")"
+    end
+    GameTooltip:AddDoubleLine(L.TT_ACCOUNT_HEAL_RECORD .. ":", globalHealRecStr, 0.8, 0.8, 0.8, 0.35, 0.95, 0.55)
 
     local chars = ns:GetSortedCharacters()
     if #chars > 1 then
@@ -415,7 +553,11 @@ frame:SetScript("OnEnter", function(self)
             local c = chars[i]
             local prefix = (c.key == currentKey) and "> " or "  "
             local coloredName = prefix .. GetClassColorHex(c.classFile) .. c.name .. "|r"
-            GameTooltip:AddDoubleLine(coloredName, ns:FormatNumber(c.scoops), 1, 1, 1, 0.9, 0.9, 0.9)
+            local rightText = ns:FormatNumber(c.scoops)
+            if c.healScoops > 0 then
+                rightText = rightText .. " |cff888888(" .. ns:FormatNumber(c.damageScoops) .. "/" .. ns:FormatNumber(c.healScoops) .. ")|r"
+            end
+            GameTooltip:AddDoubleLine(coloredName, rightText, 1, 1, 1, 0.9, 0.9, 0.9)
         end
     end
 

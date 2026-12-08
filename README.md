@@ -8,13 +8,13 @@ The addon speaks English and German and follows the language of the game client.
 
 ## Features
 
-- **Current, per-character & account-wide counters:** Tracks a resettable **Current** counter (persisted per character until you reset it), your lifetime **Character Total**, and your lifetime **Account Total**, along with character and account-wide highest crit records.
-- **Movable counter HUD:** Displays your current counter alongside character and account totals (configurable: `Current & Totals`, `Current Only`, `Char & Total`, `Character Only`, `Total Only`), flashes on crits (gold flash on new records), supports locking (`Shift + Right-Click`), quick current-counter reset (`Ctrl + Right-Click`), and shows a class-colored character leaderboard on hover.
+- **Damage & Heal crit split:** Tracks **Damage** and **Heal** critical hits separately across your resettable **Current** counter, **Character Total**, **Account Total**, and separate damage/heal crit records (with independent toggles to track either or both).
+- **Native WoW Forever HUD:** Styled with native Damage Meter textures and header buttons (1-click Reset Current, Settings gear, and Minimize/Expand), 6 display modes (`Current & Totals`, `DMG / HEAL Split`, `Current Only`, `Char & Total`, `Character Only`, `Total Only`), color-coded crit flashes (gold on new records, emerald green on heals), locking (`Shift + Right-Click`), quick current-counter reset (`Ctrl + Right-Click`), and a class-colored character leaderboard tooltip on hover.
 - **Flexible sound engine:**
   - **Single (Global):** Play one chosen sound for all characters.
   - **Random (Pool):** Randomly picks from your checked sound pool without playing the exact same sound twice in a row.
   - **Per Character:** Assign a different sound to each character.
-  - **New Record Sound:** Optionally play a special sound when beating a crit record.
+  - **Heal Crit Sound & New Record Sound:** Optionally assign dedicated sounds for critical heals and new crit records.
   - Ships with the classic `crit.mp3` sound plus 8 built-in WoW SoundKit presets, supports `LibSharedMedia-3.0` if installed, and lets you register your own `.mp3`/`.ogg` files or numeric SoundKit IDs right from the settings panel.
 - **Restriction-safe crit detection:** Uses `COMBAT_LOG_EVENT_UNFILTERED` when unrestricted and automatically falls back to `UNIT_COMBAT` (with `issecretvalue` guards and a configurable group filter) on clients where combat log reading is restricted.
 

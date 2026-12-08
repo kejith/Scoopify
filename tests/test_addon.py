@@ -44,6 +44,8 @@ def make_env(locale="deDE", pre_db_lua=None, cleu_restricted=True):
     _G.TEST_IN_COMBAT = true
     _G.TEST_IN_GROUP = false
     _G.TEST_TARGET_IS_PLAYER = true
+    _G.TEST_TARGET_IS_SELF = false
+    _G.TEST_TARGET_IS_FRIEND = false
     _G.TEST_TARGET_EXISTS = true
     _G.TEST_CLEU_RESTRICTED = true
     _G.TEST_CLEU_EVENT = nil
@@ -92,7 +94,17 @@ def make_env(locale="deDE", pre_db_lua=None, cleu_restricted=True):
     function UnitGUID() return _G.TEST_CHAR_GUID end
     function UnitAffectingCombat() return _G.TEST_IN_COMBAT end
     function IsInGroup() return _G.TEST_IN_GROUP end
-    function UnitIsUnit() return _G.TEST_TARGET_IS_PLAYER end
+    function UnitIsUnit(a, b)
+        if a == b then return true end
+        if (a == "target" and b == "player") or (a == "player" and b == "target") then
+            return _G.TEST_TARGET_IS_SELF == true
+        end
+        if a == "targettarget" and b == "player" then
+            return _G.TEST_TARGET_IS_PLAYER == true
+        end
+        return false
+    end
+    function UnitIsFriend(a, b) return _G.TEST_TARGET_IS_FRIEND == true end
     function UnitExists() return _G.TEST_TARGET_EXISTS end
     function IsShiftKeyDown() return false end
     function IsControlKeyDown() return _G.TEST_CTRL_DOWN == true end
@@ -203,6 +215,10 @@ def make_env(locale="deDE", pre_db_lua=None, cleu_restricted=True):
             self._events[ev] = true
             _G.TEST_EVENT_FRAMES[self] = true
         end
+        function w:RegisterUnitEvent(ev, unit)
+            self._events[ev] = true
+            _G.TEST_EVENT_FRAMES[self] = true
+        end
         function w:CreateFontString(fn, layer, tmpl)
             return MakeWidget("FontString", fn, self, tmpl)
         end
@@ -305,6 +321,8 @@ def test_counters_and_resets():
     )
     db = lua.globals().ScoopifyDB
     assert db.totalScoops == 250
+    assert db.totalDamageScoops == 250
+    assert db.totalHealScoops == 0
     assert db.recordPlayer == 1850
     assert db.channel == "SFX"
     assert db.color == "|cffFF00AA"
@@ -472,7 +490,7 @@ def test_ui_options_and_slash():
     lua, ns = make_env(locale="deDE")
     db = lua.globals().ScoopifyDB
 
-    for mode in ("all", "current", "both", "char", "total"):
+    for mode in ("all", "split", "current", "both", "char", "total"):
         db.displayMode = mode
         ns.UI.Update(ns.UI)
     # Header buttons: minimize toggle, settings open, and reset current
@@ -541,10 +559,97 @@ def test_ui_options_and_slash():
     print("PASS: test_ui_options_and_slash")
 
 
+def test_heal_and_damage_split():
+    # 1) CLEU mode: separate SPELL_DAMAGE vs SPELL_HEAL / SPELL_PERIODIC_HEAL
+    lua, ns = make_env(locale="deDE", cleu_restricted=False)
+    db = lua.globals().ScoopifyDB
+    played = lua.globals().TEST_PLAYED
+    db.healSoundId = "wow_quest"
+
+    lua.execute("""
+    _G.TEST_TIME = 200.0
+    _G.TEST_CLEU_EVENT = {
+        1, "SPELL_DAMAGE", false, "Player-1234-00000001", "Alpha", 0, 0, "Creature-1", "Boar", 0, 0,
+        133, "Fireball", 4, 1500, 0, 4, 0, 0, 0, true
+    }
+    FireEvent("COMBAT_LOG_EVENT_UNFILTERED")
+    RunTimers()
+
+    _G.TEST_TIME = 201.0
+    _G.TEST_CLEU_EVENT = {
+        1, "SPELL_HEAL", false, "Player-1234-00000001", "Alpha", 0, 0, "Player-1234-00000001", "Alpha", 0, 0,
+        2061, "Flash Heal", 2, 1800, 0, 0, true, false, false, false
+    }
+    FireEvent("COMBAT_LOG_EVENT_UNFILTERED")
+    RunTimers()
+    """)
+    c = db.characters["Alpha-Everlook"]
+    assert db.totalScoops == 2
+    assert db.totalDamageScoops == 1
+    assert db.totalHealScoops == 1
+    assert c.currentScoops == 2 and c.currentDamageScoops == 1 and c.currentHealScoops == 1
+    assert c.damageScoops == 1 and c.healScoops == 1
+    assert c.record == 1500 and c.recordHeal == 1800
+    assert db.recordPlayer == 1500 and db.recordHeal == 1800
+    # Second sound played should be the dedicated heal sound (wow_quest = 878)
+    assert played[2].kind == "kit" and played[2].kit == 878
+
+    # 2) UNIT_COMBAT restricted mode (WoW Forever): self-heal deduplication & group cast window
+    lua2, ns2 = make_env(locale="enUS", cleu_restricted=True)
+    db2 = lua2.globals().ScoopifyDB
+    lua2.execute("""
+    _G.TEST_TIME = 210.0
+    _G.TEST_TARGET_IS_SELF = true
+    _G.TEST_TARGET_IS_FRIEND = true
+    -- Both "player" and "target" fire when targeting yourself; only 1 heal crit should count!
+    FireEvent("UNIT_COMBAT", "player", "HEAL", "CRITICAL", 950)
+    FireEvent("UNIT_COMBAT", "target", "HEAL", "CRITICAL", 950)
+    RunTimers()
+    """)
+    assert db2.totalHealScoops == 1, f"Self-targeted heal double-counted: {db2.totalHealScoops}"
+    assert db2.totalDamageScoops == 0
+
+    # Group heal with aggro filter: ignored without recent cast, counted right after player spellcast
+    lua2.execute("""
+    _G.TEST_IN_GROUP = true
+    _G.TEST_TARGET_IS_SELF = false
+    _G.TEST_TARGET_IS_FRIEND = true
+    _G.TEST_TIME = 220.0
+    FireEvent("UNIT_COMBAT", "target", "HEAL", "CRITICAL", 1100)
+    RunTimers()
+    """)
+    assert db2.totalHealScoops == 1
+
+    lua2.execute("""
+    _G.TEST_TIME = 225.0
+    FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-1", 2061)
+    _G.TEST_TIME = 225.2
+    FireEvent("UNIT_COMBAT", "target", "HEAL", "CRITICAL", 1250)
+    RunTimers()
+    """)
+    assert db2.totalHealScoops == 2
+    assert db2.recordHeal == 1250
+
+    # Disabling trackHeal ignores subsequent heal crits
+    db2.trackHeal = False
+    lua2.execute("""
+    _G.TEST_TIME = 226.0
+    FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-2", 2061)
+    FireEvent("UNIT_COMBAT", "player", "HEAL", "CRITICAL", 1500)
+    RunTimers()
+    """)
+    assert db2.totalHealScoops == 2
+
+    # /scoop test heal runs cleanly
+    lua2.globals().SlashCmdList["SCOOPIFY"]("test heal")
+    print("PASS: test_heal_and_damage_split")
+
+
 if __name__ == "__main__":
     test_toc_files_exist()
     test_counters_and_resets()
     test_sounds_modes_and_custom()
     test_cleu_and_group_filter()
+    test_heal_and_damage_split()
     test_ui_options_and_slash()
     print("ALL SCOOPIFY TESTS PASSED!")
