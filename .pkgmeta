@@ -6,5 +6,6 @@ ignore:
   - README.md
   - CONTRIBUTING.md
   - GEMINI.md
+  - logo.png
   - docs
   - tests

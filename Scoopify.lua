@@ -1,7 +1,7 @@
 local addonName, ns = ...
 local L = ns.L
 
-ns.VERSION = "1.1.0"
+ns.VERSION = "1.1.1"
 ns.sessionScoops = 0
 
 local SOUND_THROTTLE = 0.1

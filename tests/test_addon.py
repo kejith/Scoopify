@@ -260,6 +260,7 @@ def test_toc_files_exist():
     for f in files:
         assert os.path.isfile(os.path.join(ROOT, f)), f"Missing TOC file: {f}"
     assert os.path.isfile(os.path.join(ROOT, "sounds", "crit.mp3")), "Missing sounds/crit.mp3"
+    assert os.path.isfile(os.path.join(ROOT, "Media", "Icon.tga")), "Missing Media/Icon.tga"
     print("PASS: test_toc_files_exist")
 
 

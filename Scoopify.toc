@@ -1,10 +1,12 @@
 ## Interface: 16001, 11509, 20506, 50504, 38002, 120105
 ## Title: Scoopify
+## IconTexture: Interface\AddOns\Scoopify\Media\Icon
 ## Notes: Critical hit counter (account-wide & per-character) with customizable and random sounds.
 ## Notes-deDE: Krit-Zähler (Account & pro Charakter) mit anpassbaren und zufälligen Sounds.
 ## Author: Kejith
-## Version: 1.1.0
+## Version: 1.1.1
 ## X-Website: https://github.com/kejith/Scoopify
+## X-Curse-Project-ID: 1861489
 ## SavedVariables: ScoopifyDB
 
 Locales.lua

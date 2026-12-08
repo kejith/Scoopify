@@ -20,7 +20,7 @@ The addon speaks English and German and follows the language of the game client.
 
 ## Installation
 
-Unpack the zip of the [latest release](https://github.com/kejith/Scoopify/releases/latest) into `World of Warcraft\_forever_\Interface\AddOns` (or the `Interface\AddOns` folder of your WoW flavor) so that the folder `Scoopify` sits directly inside `AddOns`. Fully restart the game client so WoW detects the audio files.
+Install **Scoopify** via [CurseForge](https://www.curseforge.com/wow/addons/scoopify-crit-sound) or unpack the zip of the [latest GitHub release](https://github.com/kejith/Scoopify/releases/latest) into `World of Warcraft\_forever_\Interface\AddOns` (or the `Interface\AddOns` folder of your WoW flavor) so that the folder `Scoopify` sits directly inside `AddOns`. Fully restart the game client so WoW detects the audio files.
 
 ## Adding custom sounds
 
@@ -64,7 +64,7 @@ Texts live in `Locales.lua`. English is the default; additional locales override
 Releases are automatic. Bump `## Version:` in `Scoopify.toc` and push to `main`:
 
 1. CI runs `tests/test_addon.py` and packages a test zip verified by `tests/check_package.py`.
-2. When the version has no tag yet, CI creates `v<version>` and triggers the release workflow.
+2. When the version has no tag yet, CI creates `v<version>` and triggers the release workflow, publishing automatically to GitHub Releases and CurseForge (when `CF_API_TOKEN` is configured).
 
 ## Credits
 
