@@ -170,6 +170,9 @@ def make_env(locale="deDE", pre_db_lua=None, cleu_restricted=True):
         function w:GetPoint() return "CENTER", nil, "CENTER", 10, 20 end
         function w:SetAllPoints() end
         function w:SetMovable() end
+        function w:SetResizable() end
+        function w:SetResizeBounds(...) end
+        function w:StartSizing(...) end
         function w:EnableMouse() end
         function w:RegisterForDrag() end
         function w:SetClampedToScreen() end
@@ -201,6 +204,7 @@ def make_env(locale="deDE", pre_db_lua=None, cleu_restricted=True):
         function w:SetFontObject(...) end
         function w:SetTextColor(...) end
         function w:SetJustifyH(...) end
+        function w:SetWordWrap(...) end
         function w:GetStringWidth() return #self._text * 7 end
         function w:SetColorTexture(...) end
         function w:SetChecked(v) self._checked = v and true or false end
@@ -492,7 +496,26 @@ def test_ui_options_and_slash():
 
     for mode in ("all", "split", "current", "both", "char", "total"):
         db.displayMode = mode
+        for w, h in ((145, 46), (196, 56), (320, 44), (280, 110)):
+            ns.UI.frame.SetSize(ns.UI.frame, w, h)
+            ns.UI.Layout(ns.UI)
         ns.UI.Update(ns.UI)
+
+    # Interactive resize handle saves width & height and hides when locked
+    db.displayMode = "all"
+    db.lockUI = False
+    ns.UI.Update(ns.UI)
+    assert ns.UI.resizeButton.IsShown(ns.UI.resizeButton) is True
+    ns.UI.resizeButton._scripts["OnMouseDown"](ns.UI.resizeButton, "LeftButton")
+    ns.UI.frame.SetSize(ns.UI.frame, 260, 84)
+    ns.UI.resizeButton._scripts["OnMouseUp"](ns.UI.resizeButton)
+    assert db.uiWidth == 260 and db.uiHeight == 84
+
+    db.lockUI = True
+    ns.UI.Update(ns.UI)
+    assert ns.UI.resizeButton.IsShown(ns.UI.resizeButton) is False
+    db.lockUI = False
+    ns.UI.Update(ns.UI)
     # Header buttons: minimize toggle, settings open, and reset current
     lua.execute("ScoopifyCounterFrame._scripts.OnEnter(ScoopifyCounterFrame)")
     assert len(lua.globals().TEST_TOOLTIP_LINES) >= 8

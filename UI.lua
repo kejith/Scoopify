@@ -5,58 +5,76 @@ local UI = {}
 ns.UI = UI
 
 local ICON_PATH = "Interface\\AddOns\\" .. addonName .. "\\Media\\Icon"
-local HEADER_HEIGHT = 22
-local DEFAULT_WIDTH = 196
+local MIN_WIDTH, MAX_WIDTH = 136, 460
+local MIN_HEIGHT, MAX_HEIGHT = 42, 180
+local DEFAULT_WIDTH, DEFAULT_HEIGHT = 196, 56
+
+local BORDER_NORMAL = { 0.42, 0.34, 0.18, 0.85 }
+local BORDER_ACTIVE = { 1, 0.82, 0, 1 }
 
 local function HasAtlas(name)
     return C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(name) ~= nil
 end
 
-local function ApplyAtlasOrColor(tex, atlasName, r, g, b, a)
-    if tex.SetAtlas and HasAtlas(atlasName) then
-        tex:SetAtlas(atlasName, false)
-        return true
-    end
-    tex:SetColorTexture(r or 0.08, g or 0.07, b or 0.06, a or 0.85)
-    return false
+local function Clamp(v, lo, hi)
+    if v < lo then return lo end
+    if v > hi then return hi end
+    return v
 end
 
 local frame = CreateFrame("Frame", "ScoopifyCounterFrame", UIParent, "BackdropTemplate")
-frame:SetSize(DEFAULT_WIDTH, 56)
+frame:SetSize(DEFAULT_WIDTH, DEFAULT_HEIGHT)
 frame:SetPoint("CENTER", 0, 150)
 frame:SetMovable(true)
+frame:SetResizable(true)
+if frame.SetResizeBounds then
+    frame:SetResizeBounds(MIN_WIDTH, MIN_HEIGHT, MAX_WIDTH, MAX_HEIGHT)
+elseif frame.SetMinResize and frame.SetMaxResize then
+    frame:SetMinResize(MIN_WIDTH, MIN_HEIGHT)
+    frame:SetMaxResize(MAX_WIDTH, MAX_HEIGHT)
+end
 frame:EnableMouse(true)
 frame:RegisterForDrag("LeftButton")
 frame:SetClampedToScreen(true)
 
--- Compact native WoW Forever DamageMeter-style header bar
+-- Flat solid dark Warcraft frame (no gradient) with crisp bronze-gold 1px border
+frame:SetBackdrop({
+    bgFile = "Interface\\Buttons\\WHITE8X8",
+    edgeFile = "Interface\\Buttons\\WHITE8X8",
+    edgeSize = 1,
+})
+frame:SetBackdropColor(0.06, 0.06, 0.07, 0.84)
+frame:SetBackdropBorderColor(unpack(BORDER_NORMAL))
+
+-- Flat solid header strip + crisp gold divider line
 local headerBg = frame:CreateTexture(nil, "BACKGROUND", nil, 1)
-headerBg:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
-headerBg:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
-headerBg:SetHeight(HEADER_HEIGHT)
-local usingNativeHeader = ApplyAtlasOrColor(headerBg, "ui-damagemeters-header-bar", 0.09, 0.07, 0.05, 0.92)
+headerBg:SetPoint("TOPLEFT", frame, "TOPLEFT", 1, -1)
+headerBg:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -1, -1)
+headerBg:SetHeight(22)
+headerBg:SetColorTexture(0.03, 0.03, 0.04, 0.9)
 
-if not usingNativeHeader then
-    local headerLine = frame:CreateTexture(nil, "BORDER")
-    headerLine:SetPoint("TOPLEFT", headerBg, "BOTTOMLEFT", 0, 1)
-    headerLine:SetPoint("TOPRIGHT", headerBg, "BOTTOMRIGHT", 0, 1)
-    headerLine:SetHeight(1)
-    headerLine:SetColorTexture(0.78, 0.61, 0.2, 0.75)
-end
+local headerLine = frame:CreateTexture(nil, "BORDER")
+headerLine:SetPoint("TOPLEFT", headerBg, "BOTTOMLEFT", 0, 0)
+headerLine:SetPoint("TOPRIGHT", headerBg, "BOTTOMRIGHT", 0, 0)
+headerLine:SetHeight(1)
+headerLine:SetColorTexture(0.82, 0.65, 0.18, 0.72)
 
--- Header icon, title & live counter right inside the slim header bar
+-- Header icon & title
 local headerIcon = frame:CreateTexture(nil, "OVERLAY")
 headerIcon:SetSize(14, 14)
-headerIcon:SetPoint("LEFT", headerBg, "LEFT", 5, 1)
+headerIcon:SetPoint("LEFT", headerBg, "LEFT", 5, 0)
 headerIcon:SetTexture(ICON_PATH)
 headerIcon:SetTexCoord(0.06, 0.94, 0.06, 0.94)
 
 local headerTitle = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 headerTitle:SetPoint("LEFT", headerIcon, "RIGHT", 4, 0)
 headerTitle:SetJustifyH("LEFT")
-local titleFont = headerTitle:GetFont()
-if titleFont then
-    headerTitle:SetFont(titleFont, 12, "OUTLINE")
+if headerTitle.SetWordWrap then
+    headerTitle:SetWordWrap(false)
+end
+local baseFont = headerTitle:GetFont()
+if baseFont then
+    headerTitle:SetFont(baseFont, 12, "OUTLINE")
 end
 headerTitle:SetText(L.ADDON_TITLE)
 headerTitle:SetTextColor(1, 0.82, 0)
@@ -76,7 +94,7 @@ end
 -- Button 1 (rightmost): Collapse / Expand
 local minimizeBtn = CreateFrame("Button", nil, frame)
 minimizeBtn:SetSize(15, 16)
-minimizeBtn:SetPoint("RIGHT", headerBg, "RIGHT", -3, 1)
+minimizeBtn:SetPoint("RIGHT", headerBg, "RIGHT", -3, 0)
 minimizeBtn:SetFrameLevel(frame:GetFrameLevel() + 3)
 
 local function UpdateMinimizeButtonArt(isMinimized)
@@ -126,7 +144,7 @@ settingsBtn:SetScript("OnClick", function()
     end
 end)
 
--- Button 3: Reset Current counter (clean circular undo arrow inside matching button frame)
+-- Button 3: Reset Current counter
 local resetBtn = CreateFrame("Button", nil, frame)
 resetBtn:SetSize(17, 17)
 resetBtn:SetPoint("RIGHT", settingsBtn, "LEFT", -2, 0)
@@ -159,50 +177,29 @@ end)
 
 headerTitle:SetPoint("RIGHT", resetBtn, "LEFT", -4, 0)
 
--- Compact body container (hidden when minimized)
+-- Body container
 local body = CreateFrame("Frame", nil, frame)
-body:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, -(HEADER_HEIGHT - 2))
-body:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
+body:SetPoint("TOPLEFT", headerLine, "BOTTOMLEFT", 0, 0)
+body:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -1, 1)
 
-local bodyBg = body:CreateTexture(nil, "BACKGROUND", nil, 0)
-bodyBg:SetAllPoints(body)
-local usingNativeBody = ApplyAtlasOrColor(bodyBg, "damagemeters-background", 0.05, 0.05, 0.05, 0.72)
-if usingNativeBody then
-    bodyBg:SetAlpha(0.8)
-end
-
--- Compact split bars (used in "split" mode)
+-- Flat solid split bars (used in "split" mode)
 local primaryRowBg = body:CreateTexture(nil, "BACKGROUND", nil, 1)
-primaryRowBg:SetPoint("TOPLEFT", body, "TOPLEFT", 4, -3)
-primaryRowBg:SetPoint("TOPRIGHT", body, "TOPRIGHT", -4, -3)
-primaryRowBg:SetHeight(17)
-if not ApplyAtlasOrColor(primaryRowBg, "ui-damagemeters-bar-shadowbg", 0.14, 0.11, 0.06, 0.55) then
-    primaryRowBg:SetColorTexture(0.14, 0.11, 0.06, 0.55)
-else
-    primaryRowBg:SetAlpha(0.75)
-end
+primaryRowBg:SetColorTexture(0.78, 0.42, 0.12, 0.22)
 primaryRowBg:Hide()
 
-local primaryRowTint = body:CreateTexture(nil, "BACKGROUND", nil, 2)
-primaryRowTint:SetAllPoints(primaryRowBg)
-primaryRowTint:SetColorTexture(0.85, 0.45, 0.12, 0.2)
-primaryRowTint:Hide()
+local primaryRowAccent = body:CreateTexture(nil, "BACKGROUND", nil, 2)
+primaryRowAccent:SetWidth(2)
+primaryRowAccent:SetColorTexture(1, 0.65, 0.25, 0.9)
+primaryRowAccent:Hide()
 
 local secondRowBg = body:CreateTexture(nil, "BACKGROUND", nil, 1)
-secondRowBg:SetPoint("TOPLEFT", primaryRowBg, "BOTTOMLEFT", 0, -2)
-secondRowBg:SetPoint("TOPRIGHT", primaryRowBg, "BOTTOMRIGHT", 0, -2)
-secondRowBg:SetHeight(17)
-if not ApplyAtlasOrColor(secondRowBg, "ui-damagemeters-bar-shadowbg", 0.06, 0.14, 0.09, 0.55) then
-    secondRowBg:SetColorTexture(0.06, 0.14, 0.09, 0.55)
-else
-    secondRowBg:SetAlpha(0.75)
-end
+secondRowBg:SetColorTexture(0.16, 0.68, 0.36, 0.22)
 secondRowBg:Hide()
 
-local secondRowTint = body:CreateTexture(nil, "BACKGROUND", nil, 2)
-secondRowTint:SetAllPoints(secondRowBg)
-secondRowTint:SetColorTexture(0.16, 0.65, 0.35, 0.22)
-secondRowTint:Hide()
+local secondRowAccent = body:CreateTexture(nil, "BACKGROUND", nil, 2)
+secondRowAccent:SetWidth(2)
+secondRowAccent:SetColorTexture(0.3, 0.9, 0.55, 0.9)
+secondRowAccent:Hide()
 
 -- Additive crit flash overlays
 local flashGlow = body:CreateTexture(nil, "ARTWORK", nil, 2)
@@ -217,61 +214,116 @@ flashGlowHeal:SetColorTexture(0.2, 0.9, 0.45, 0)
 flashGlowHeal:SetBlendMode("ADD")
 flashGlowHeal:Hide()
 
-local dragBorder = frame:CreateTexture(nil, "OVERLAY")
-dragBorder:SetPoint("TOPLEFT", headerBg, "TOPLEFT", 0, 0)
-dragBorder:SetPoint("TOPRIGHT", headerBg, "TOPRIGHT", 0, 0)
-dragBorder:SetHeight(2)
-dragBorder:SetColorTexture(1, 0.82, 0, 0.9)
-dragBorder:Hide()
-
--- Bar texts (used in "split" mode)
+-- Bar texts ("split" mode)
 local primaryLabel = body:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-primaryLabel:SetPoint("LEFT", primaryRowBg, "LEFT", 6, 0)
 primaryLabel:SetJustifyH("LEFT")
 primaryLabel:SetTextColor(1, 0.78, 0.45)
 primaryLabel:Hide()
 
 local primaryValue = body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-primaryValue:SetPoint("RIGHT", primaryRowBg, "RIGHT", -6, 0)
 primaryValue:SetJustifyH("RIGHT")
 primaryValue:SetTextColor(1, 0.84, 0.12)
 primaryValue:Hide()
 
 local secondLabel = body:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-secondLabel:SetPoint("LEFT", secondRowBg, "LEFT", 6, 0)
 secondLabel:SetJustifyH("LEFT")
 secondLabel:SetTextColor(0.6, 0.95, 0.72)
 secondLabel:Hide()
 
 local secondValue = body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-secondValue:SetPoint("RIGHT", secondRowBg, "RIGHT", -6, 0)
 secondValue:SetJustifyH("RIGHT")
 secondValue:SetTextColor(0.35, 0.95, 0.55)
 secondValue:Hide()
 
 -- Compact row 1 (DMG / HEAL in "all" mode)
 local splitLeft = body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-splitLeft:SetPoint("TOPLEFT", body, "TOPLEFT", 7, -4)
 splitLeft:SetJustifyH("LEFT")
 splitLeft:Hide()
 
 local splitRight = body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-splitRight:SetPoint("TOPRIGHT", body, "TOPRIGHT", -7, -4)
 splitRight:SetJustifyH("RIGHT")
 splitRight:Hide()
 
--- Compact totals row (Char / Gesamt)
+-- Totals row (Char / Gesamt)
 local secondaryLeft = body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-secondaryLeft:SetPoint("TOPLEFT", body, "TOPLEFT", 7, -4)
 secondaryLeft:SetJustifyH("LEFT")
 secondaryLeft:SetTextColor(0.84, 0.8, 0.72)
 
 local secondaryRight = body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-secondaryRight:SetPoint("TOPRIGHT", body, "TOPRIGHT", -7, -4)
 secondaryRight:SetJustifyH("RIGHT")
 secondaryRight:SetTextColor(0.84, 0.8, 0.72)
 
+-- Native bottom-right resize handle
+local resizeBtn = CreateFrame("Button", nil, frame)
+resizeBtn:SetSize(14, 14)
+resizeBtn:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -1, 1)
+resizeBtn:SetFrameLevel(frame:GetFrameLevel() + 4)
+resizeBtn:SetAlpha(0.65)
+if resizeBtn.SetNormalAtlas and HasAtlas("damagemeters-scalehandle") then
+    resizeBtn:SetNormalAtlas("damagemeters-scalehandle")
+    if HasAtlas("damagemeters-scalehandle-hover") then
+        resizeBtn:SetHighlightAtlas("damagemeters-scalehandle-hover")
+    end
+    if HasAtlas("damagemeters-scalehandle-pressed") then
+        resizeBtn:SetPushedAtlas("damagemeters-scalehandle-pressed")
+    end
+else
+    resizeBtn:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+    resizeBtn:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+    resizeBtn:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+end
+
+local isResizing = false
 local flashToken = 0
+
+local function IsHeaderOnlyMode()
+    if not ScoopifyDB then return false end
+    local mode = ScoopifyDB.displayMode or "all"
+    return (ScoopifyDB.minimized and true or false)
+        or mode == "current"
+        or mode == "char"
+        or mode == "total"
+end
+
+resizeBtn:SetScript("OnEnter", function(self)
+    self:SetAlpha(1)
+end)
+resizeBtn:SetScript("OnLeave", function(self)
+    if not isResizing then
+        self:SetAlpha(0.65)
+    end
+end)
+resizeBtn:SetScript("OnMouseDown", function(_, button)
+    if button ~= "LeftButton" then return end
+    if not ScoopifyDB or ScoopifyDB.lockUI then return end
+    isResizing = true
+    frame:SetBackdropBorderColor(unpack(BORDER_ACTIVE))
+    local direction = IsHeaderOnlyMode() and "RIGHT" or "BOTTOMRIGHT"
+    if frame.StartSizing then
+        frame:StartSizing(direction)
+    end
+end)
+resizeBtn:SetScript("OnMouseUp", function()
+    if not isResizing then return end
+    isResizing = false
+    resizeBtn:SetAlpha(0.65)
+    frame:SetBackdropBorderColor(unpack(BORDER_NORMAL))
+    if frame.StopMovingOrSizing then
+        frame:StopMovingOrSizing()
+    end
+    if ScoopifyDB then
+        ScoopifyDB.uiWidth = math.floor(Clamp(frame:GetWidth() or DEFAULT_WIDTH, MIN_WIDTH, MAX_WIDTH) + 0.5)
+        if not IsHeaderOnlyMode() then
+            ScoopifyDB.uiHeight = math.floor(Clamp(frame:GetHeight() or DEFAULT_HEIGHT, MIN_HEIGHT, MAX_HEIGHT) + 0.5)
+        end
+    end
+    UI:Layout()
+end)
+
+local function SetSizedFont(fs, size, flags)
+    if not baseFont then return end
+    fs:SetFont(baseFont, size, flags or "")
+end
 
 local function GetClassColorHex(classFile)
     if classFile and RAID_CLASS_COLORS and RAID_CLASS_COLORS[classFile] then
@@ -293,6 +345,223 @@ function UI:ApplyPosition()
             ScoopifyDB.uiY or 150
         )
     end
+    local w = Clamp(tonumber(ScoopifyDB.uiWidth) or DEFAULT_WIDTH, MIN_WIDTH, MAX_WIDTH)
+    local h = Clamp(tonumber(ScoopifyDB.uiHeight) or DEFAULT_HEIGHT, MIN_HEIGHT, MAX_HEIGHT)
+    frame:SetSize(w, h)
+end
+
+-- Responsive layout based on live frame width & height
+function UI:Layout()
+    if not ScoopifyDB or not frame:IsShown() then return end
+
+    local charData = ns:GetCharData()
+    local currentStr = ns:FormatNumber(charData.currentScoops)
+    local curDmgStr = ns:FormatNumber(charData.currentDamageScoops)
+    local curHealStr = ns:FormatNumber(charData.currentHealScoops)
+    local charStr = ns:FormatNumber(charData.scoops)
+    local totalStr = ns:FormatNumber(ScoopifyDB.totalScoops)
+    local mode = ScoopifyDB.displayMode or "all"
+    local headerOnly = IsHeaderOnlyMode()
+
+    local w = frame:GetWidth() or DEFAULT_WIDTH
+    local h = frame:GetHeight() or DEFAULT_HEIGHT
+
+    -- Header sizing responds smoothly when window is tall
+    local headerH = headerOnly and 22 or Clamp(math.floor(h * 0.32), 20, 26)
+    headerBg:SetHeight(headerH)
+    local iconSz = Clamp(headerH - 8, 12, 16)
+    headerIcon:SetSize(iconSz, iconSz)
+    local btnSz = Clamp(headerH - 5, 15, 18)
+    settingsBtn:SetSize(btnSz, btnSz)
+    resetBtn:SetSize(btnSz, btnSz)
+    minimizeBtn:SetSize(btnSz - 2, btnSz - 1)
+
+    local headerFontSz = Clamp(math.floor(headerH * 0.54), 11, 14)
+    SetSizedFont(headerTitle, headerFontSz, "OUTLINE")
+
+    -- Compact header text when narrow so number never clips behind buttons
+    local headerNum = (mode == "char" and charStr) or (mode == "total" and totalStr) or currentStr
+    if w < 168 then
+        headerTitle:SetText("|cffffffff" .. headerNum .. "|r")
+    else
+        headerTitle:SetText(L.ADDON_TITLE .. " |cffffffff" .. headerNum .. "|r")
+    end
+
+    -- Resize handle visibility
+    if ScoopifyDB.lockUI then
+        resizeBtn:Hide()
+    else
+        resizeBtn:Show()
+    end
+
+    if headerOnly then
+        body:Hide()
+        return
+    end
+
+    body:Show()
+    local bodyH = math.max(18, h - headerH - 3)
+    local padX = Clamp(math.floor(w * 0.035), 5, 10)
+    local narrow = w < 172
+
+    -- Hide optional elements before positioning active ones
+    primaryRowBg:Hide()
+    primaryRowAccent:Hide()
+    primaryLabel:Hide()
+    primaryValue:Hide()
+    secondRowBg:Hide()
+    secondRowAccent:Hide()
+    secondLabel:Hide()
+    secondValue:Hide()
+    splitLeft:Hide()
+    splitRight:Hide()
+    secondaryLeft:Hide()
+    secondaryRight:Hide()
+
+    local dmgTag = narrow and "D" or L.HUD_DAMAGE_LABEL
+    local healTag = narrow and "H" or L.HUD_HEAL_LABEL
+    local charTag = narrow and "C" or L.HUD_CHAR_LABEL
+    local totalTag = narrow and "G" or L.HUD_TOTAL_LABEL
+
+    if mode == "split" then
+        local showFooter = bodyH >= 48
+        local footerH = showFooter and Clamp(math.floor(bodyH * 0.24), 13, 18) or 0
+        local gap = 3
+        local barsArea = math.max(24, bodyH - footerH - (showFooter and 8 or 6))
+        local barH = math.max(12, math.floor((barsArea - gap) / 2))
+        local barFontSz = Clamp(math.floor(barH * 0.65), 10, 16)
+
+        primaryRowBg:ClearAllPoints()
+        primaryRowBg:SetPoint("TOPLEFT", body, "TOPLEFT", padX, -3)
+        primaryRowBg:SetPoint("TOPRIGHT", body, "TOPRIGHT", -padX, -3)
+        primaryRowBg:SetHeight(barH)
+        primaryRowBg:Show()
+
+        primaryRowAccent:ClearAllPoints()
+        primaryRowAccent:SetPoint("TOPLEFT", primaryRowBg, "TOPLEFT", 0, 0)
+        primaryRowAccent:SetPoint("BOTTOMLEFT", primaryRowBg, "BOTTOMLEFT", 0, 0)
+        primaryRowAccent:Show()
+
+        primaryLabel:ClearAllPoints()
+        primaryLabel:SetPoint("LEFT", primaryRowBg, "LEFT", 6, 0)
+        SetSizedFont(primaryLabel, barFontSz, "")
+        primaryLabel:SetText(narrow and dmgTag or L.HUD_DAMAGE_FULL)
+        primaryLabel:Show()
+
+        primaryValue:ClearAllPoints()
+        primaryValue:SetPoint("RIGHT", primaryRowBg, "RIGHT", -6, 0)
+        SetSizedFont(primaryValue, barFontSz, "OUTLINE")
+        primaryValue:SetText(curDmgStr)
+        primaryValue:Show()
+
+        secondRowBg:ClearAllPoints()
+        secondRowBg:SetPoint("TOPLEFT", primaryRowBg, "BOTTOMLEFT", 0, -gap)
+        secondRowBg:SetPoint("TOPRIGHT", primaryRowBg, "BOTTOMRIGHT", 0, -gap)
+        secondRowBg:SetHeight(barH)
+        secondRowBg:Show()
+
+        secondRowAccent:ClearAllPoints()
+        secondRowAccent:SetPoint("TOPLEFT", secondRowBg, "TOPLEFT", 0, 0)
+        secondRowAccent:SetPoint("BOTTOMLEFT", secondRowBg, "BOTTOMLEFT", 0, 0)
+        secondRowAccent:Show()
+
+        secondLabel:ClearAllPoints()
+        secondLabel:SetPoint("LEFT", secondRowBg, "LEFT", 6, 0)
+        SetSizedFont(secondLabel, barFontSz, "")
+        secondLabel:SetText(narrow and healTag or L.HUD_HEAL_FULL)
+        secondLabel:Show()
+
+        secondValue:ClearAllPoints()
+        secondValue:SetPoint("RIGHT", secondRowBg, "RIGHT", -6, 0)
+        SetSizedFont(secondValue, barFontSz, "OUTLINE")
+        secondValue:SetText(curHealStr)
+        secondValue:Show()
+
+        if showFooter then
+            local footerFontSz = Clamp(math.floor(footerH * 0.72), 9, 13)
+            SetSizedFont(secondaryLeft, footerFontSz, "")
+            SetSizedFont(secondaryRight, footerFontSz, "")
+            secondaryLeft:ClearAllPoints()
+            secondaryLeft:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", padX, 3)
+            secondaryRight:ClearAllPoints()
+            secondaryRight:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", -padX - (ScoopifyDB.lockUI and 0 or 8), 3)
+            secondaryLeft:SetText(charTag .. ": |cffffffff" .. charStr .. "|r")
+            secondaryRight:SetText(totalTag .. ": |cffffd100" .. totalStr .. "|r")
+            secondaryLeft:Show()
+            secondaryRight:Show()
+        end
+    elseif mode == "both" then
+        local rowFontSz = Clamp(math.floor(math.min(bodyH * 0.56, w * 0.068)), 10, 16)
+        SetSizedFont(secondaryLeft, rowFontSz, "")
+        SetSizedFont(secondaryRight, rowFontSz, "")
+        secondaryLeft:ClearAllPoints()
+        secondaryLeft:SetPoint("LEFT", body, "LEFT", padX, 0)
+        secondaryRight:ClearAllPoints()
+        secondaryRight:SetPoint("RIGHT", body, "RIGHT", -padX - (ScoopifyDB.lockUI and 0 or 6), 0)
+        secondaryLeft:SetText(charTag .. ": |cffffffff" .. charStr .. "|r")
+        secondaryRight:SetText(totalTag .. ": |cffffd100" .. totalStr .. "|r")
+        secondaryLeft:Show()
+        secondaryRight:Show()
+    else
+        local showSplit = (ScoopifyDB.trackDamage ~= false) and (ScoopifyDB.trackHeal ~= false)
+        local rightInset = padX + (ScoopifyDB.lockUI and 0 or 6)
+
+        if showSplit and w >= 290 and bodyH < 30 then
+            -- Wide & flat single-row responsive layout
+            local rowFontSz = Clamp(math.floor(bodyH * 0.54), 10, 14)
+            SetSizedFont(splitLeft, rowFontSz, "")
+            SetSizedFont(secondaryRight, rowFontSz, "")
+            splitLeft:ClearAllPoints()
+            splitLeft:SetPoint("LEFT", body, "LEFT", padX, 0)
+            splitLeft:SetText("|cffffa64d" .. dmgTag .. ":|r |cffffffff" .. curDmgStr .. "|r  |cff4ce68a" .. healTag .. ":|r |cffffffff" .. curHealStr .. "|r")
+            splitLeft:Show()
+
+            secondaryRight:ClearAllPoints()
+            secondaryRight:SetPoint("RIGHT", body, "RIGHT", -rightInset, 0)
+            secondaryRight:SetText(charTag .. ": |cffffffff" .. charStr .. "|r  " .. totalTag .. ": |cffffd100" .. totalStr .. "|r")
+            secondaryRight:Show()
+        elseif showSplit then
+            -- Balanced 2-row responsive layout scaling with window height & width
+            local rowFontSz = Clamp(math.floor(math.min(bodyH * 0.34, w * 0.062)), 10, 16)
+            SetSizedFont(splitLeft, rowFontSz, "")
+            SetSizedFont(splitRight, rowFontSz, "")
+            SetSizedFont(secondaryLeft, rowFontSz, "")
+            SetSizedFont(secondaryRight, rowFontSz, "")
+
+            local topOffset = math.floor(bodyH * 0.25)
+            local botOffset = math.floor(bodyH * 0.25)
+
+            splitLeft:ClearAllPoints()
+            splitLeft:SetPoint("LEFT", body, "TOPLEFT", padX, -topOffset)
+            splitRight:ClearAllPoints()
+            splitRight:SetPoint("RIGHT", body, "TOPRIGHT", -rightInset, -topOffset)
+            splitLeft:SetText("|cffffa64d" .. dmgTag .. ":|r |cffffffff" .. curDmgStr .. "|r")
+            splitRight:SetText("|cff4ce68a" .. healTag .. ":|r |cffffffff" .. curHealStr .. "|r")
+            splitLeft:Show()
+            splitRight:Show()
+
+            secondaryLeft:ClearAllPoints()
+            secondaryLeft:SetPoint("LEFT", body, "BOTTOMLEFT", padX, botOffset)
+            secondaryRight:ClearAllPoints()
+            secondaryRight:SetPoint("RIGHT", body, "BOTTOMRIGHT", -rightInset, botOffset)
+            secondaryLeft:SetText(charTag .. ": |cffffffff" .. charStr .. "|r")
+            secondaryRight:SetText(totalTag .. ": |cffffd100" .. totalStr .. "|r")
+            secondaryLeft:Show()
+            secondaryRight:Show()
+        else
+            local rowFontSz = Clamp(math.floor(math.min(bodyH * 0.56, w * 0.068)), 10, 16)
+            SetSizedFont(secondaryLeft, rowFontSz, "")
+            SetSizedFont(secondaryRight, rowFontSz, "")
+            secondaryLeft:ClearAllPoints()
+            secondaryLeft:SetPoint("LEFT", body, "LEFT", padX, 0)
+            secondaryRight:ClearAllPoints()
+            secondaryRight:SetPoint("RIGHT", body, "RIGHT", -rightInset, 0)
+            secondaryLeft:SetText(charTag .. ": |cffffffff" .. charStr .. "|r")
+            secondaryRight:SetText(totalTag .. ": |cffffd100" .. totalStr .. "|r")
+            secondaryLeft:Show()
+            secondaryRight:Show()
+        end
+    end
 end
 
 function UI:Update()
@@ -302,109 +571,21 @@ function UI:Update()
     end
     frame:Show()
 
-    local charData = ns:GetCharData()
-    local currentStr = ns:FormatNumber(charData.currentScoops)
-    local curDmgStr = ns:FormatNumber(charData.currentDamageScoops)
-    local curHealStr = ns:FormatNumber(charData.currentHealScoops)
-    local charStr = ns:FormatNumber(charData.scoops)
-    local totalStr = ns:FormatNumber(ScoopifyDB.totalScoops)
-    local mode = ScoopifyDB.displayMode or "all"
     local isMinimized = ScoopifyDB.minimized and true or false
-
     UpdateMinimizeButtonArt(isMinimized)
 
-    -- Header always carries the main number cleanly so no extra row is wasted
-    local headerNum = (mode == "char" and charStr) or (mode == "total" and totalStr) or currentStr
-    headerTitle:SetText(L.ADDON_TITLE .. " |cffffffff" .. headerNum .. "|r")
-
-    if isMinimized or mode == "current" or mode == "char" or mode == "total" then
-        body:Hide()
-        frame:SetHeight(HEADER_HEIGHT)
-        frame:SetWidth(DEFAULT_WIDTH)
-    else
-        body:Show()
-
-        primaryRowBg:Hide()
-        primaryRowTint:Hide()
-        primaryLabel:Hide()
-        primaryValue:Hide()
-        secondRowBg:Hide()
-        secondRowTint:Hide()
-        secondLabel:Hide()
-        secondValue:Hide()
-        splitLeft:Hide()
-        splitRight:Hide()
-        secondaryLeft:Hide()
-        secondaryRight:Hide()
-
-        if mode == "split" then
-            primaryRowBg:Show()
-            primaryRowTint:Show()
-            primaryLabel:SetText(L.HUD_DAMAGE_FULL)
-            primaryLabel:Show()
-            primaryValue:SetText(curDmgStr)
-            primaryValue:Show()
-
-            secondRowBg:Show()
-            secondRowTint:Show()
-            secondLabel:SetText(L.HUD_HEAL_FULL)
-            secondLabel:Show()
-            secondValue:SetText(curHealStr)
-            secondValue:Show()
-
-            secondaryLeft:ClearAllPoints()
-            secondaryLeft:SetPoint("TOPLEFT", secondRowBg, "BOTTOMLEFT", 3, -3)
-            secondaryRight:ClearAllPoints()
-            secondaryRight:SetPoint("TOPRIGHT", secondRowBg, "BOTTOMRIGHT", -3, -3)
-            secondaryLeft:SetText(L.HUD_CHAR_LABEL .. ": |cffffffff" .. charStr .. "|r")
-            secondaryRight:SetText(L.HUD_TOTAL_LABEL .. ": |cffffd100" .. totalStr .. "|r")
-            secondaryLeft:Show()
-            secondaryRight:Show()
-            frame:SetHeight(HEADER_HEIGHT + 56)
-        elseif mode == "both" then
-            secondaryLeft:ClearAllPoints()
-            secondaryLeft:SetPoint("TOPLEFT", body, "TOPLEFT", 7, -4)
-            secondaryRight:ClearAllPoints()
-            secondaryRight:SetPoint("TOPRIGHT", body, "TOPRIGHT", -7, -4)
-            secondaryLeft:SetText(L.HUD_CHAR_LABEL .. ": |cffffffff" .. charStr .. "|r")
-            secondaryRight:SetText(L.HUD_TOTAL_LABEL .. ": |cffffd100" .. totalStr .. "|r")
-            secondaryLeft:Show()
-            secondaryRight:Show()
-            frame:SetHeight(HEADER_HEIGHT + 20)
+    if not isResizing then
+        local targetW = Clamp(tonumber(ScoopifyDB.uiWidth) or DEFAULT_WIDTH, MIN_WIDTH, MAX_WIDTH)
+        local targetH
+        if IsHeaderOnlyMode() then
+            targetH = 24
         else
-            local showSplit = (ScoopifyDB.trackDamage ~= false) and (ScoopifyDB.trackHeal ~= false)
-            if showSplit then
-                splitLeft:SetText("|cffffa64d" .. L.HUD_DAMAGE_LABEL .. ":|r |cffffffff" .. curDmgStr .. "|r")
-                splitRight:SetText("|cff4ce68a" .. L.HUD_HEAL_LABEL .. ":|r |cffffffff" .. curHealStr .. "|r")
-                splitLeft:Show()
-                splitRight:Show()
-
-                secondaryLeft:ClearAllPoints()
-                secondaryLeft:SetPoint("TOPLEFT", splitLeft, "BOTTOMLEFT", 0, -2)
-                secondaryRight:ClearAllPoints()
-                secondaryRight:SetPoint("TOPRIGHT", splitRight, "BOTTOMRIGHT", 0, -2)
-                frame:SetHeight(HEADER_HEIGHT + 34)
-            else
-                secondaryLeft:ClearAllPoints()
-                secondaryLeft:SetPoint("TOPLEFT", body, "TOPLEFT", 7, -4)
-                secondaryRight:ClearAllPoints()
-                secondaryRight:SetPoint("TOPRIGHT", body, "TOPRIGHT", -7, -4)
-                frame:SetHeight(HEADER_HEIGHT + 20)
-            end
-
-            secondaryLeft:SetText(L.HUD_CHAR_LABEL .. ": |cffffffff" .. charStr .. "|r")
-            secondaryRight:SetText(L.HUD_TOTAL_LABEL .. ": |cffffd100" .. totalStr .. "|r")
-            secondaryLeft:Show()
-            secondaryRight:Show()
+            local savedH = tonumber(ScoopifyDB.uiHeight) or DEFAULT_HEIGHT
+            local mode = ScoopifyDB.displayMode or "all"
+            local minModeH = (mode == "split") and 64 or MIN_HEIGHT
+            targetH = Clamp(math.max(savedH, minModeH), MIN_HEIGHT, MAX_HEIGHT)
         end
-
-        local splitW = splitLeft:IsShown()
-            and ((splitLeft:GetStringWidth() or 0) + (splitRight:GetStringWidth() or 0) + 28)
-            or 0
-        local row2W = secondaryLeft:IsShown()
-            and ((secondaryLeft:GetStringWidth() or 0) + (secondaryRight:GetStringWidth() or 0) + 28)
-            or 0
-        frame:SetWidth(math.max(DEFAULT_WIDTH, math.floor(math.max(splitW, row2W))))
+        frame:SetSize(targetW, targetH)
     end
 
     if ScoopifyDB.active then
@@ -412,7 +593,13 @@ function UI:Update()
     else
         frame:SetAlpha(0.55)
     end
+
+    self:Layout()
 end
+
+frame:SetScript("OnSizeChanged", function()
+    UI:Layout()
+end)
 
 function UI:Flash(isRecord, kind)
     if not frame:IsShown() then return end
@@ -423,12 +610,15 @@ function UI:Flash(isRecord, kind)
     if body:IsShown() then
         local targetGlow = (isHeal and secondRowBg:IsShown()) and flashGlowHeal or flashGlow
         if isRecord then
-            targetGlow:SetColorTexture(1, 0.82, 0.1, 0.45)
+            targetGlow:SetColorTexture(1, 0.82, 0.1, 0.38)
+            frame:SetBackdropBorderColor(unpack(BORDER_ACTIVE))
         elseif isHeal then
-            targetGlow:SetColorTexture(0.2, 0.9, 0.45, 0.3)
+            targetGlow:SetColorTexture(0.2, 0.9, 0.45, 0.28)
+            frame:SetBackdropBorderColor(0.25, 0.85, 0.48, 0.95)
         else
             local r, g, b = ns:HexToRGB(ScoopifyDB and ScoopifyDB.color)
-            targetGlow:SetColorTexture(r, g, b, 0.25)
+            targetGlow:SetColorTexture(r, g, b, 0.22)
+            frame:SetBackdropBorderColor(r, g, b, 0.95)
         end
         targetGlow:Show()
     end
@@ -446,6 +636,9 @@ function UI:Flash(isRecord, kind)
             if myToken ~= flashToken then return end
             flashGlow:Hide()
             flashGlowHeal:Hide()
+            if not isResizing then
+                frame:SetBackdropBorderColor(unpack(BORDER_NORMAL))
+            end
             headerTitle:SetTextColor(1, 0.82, 0)
         end)
     end
@@ -454,12 +647,12 @@ end
 frame:SetScript("OnDragStart", function(self)
     if not ScoopifyDB or not ScoopifyDB.showUI or ScoopifyDB.lockUI then return end
     self:StartMoving()
-    dragBorder:Show()
+    self:SetBackdropBorderColor(unpack(BORDER_ACTIVE))
 end)
 
 frame:SetScript("OnDragStop", function(self)
     self:StopMovingOrSizing()
-    dragBorder:Hide()
+    self:SetBackdropBorderColor(unpack(BORDER_NORMAL))
     if ScoopifyDB then
         local point, _, relativePoint, xOfs, yOfs = self:GetPoint()
         ScoopifyDB.uiPoint = point
@@ -554,6 +747,9 @@ frame:SetScript("OnEnter", function(self)
 
     GameTooltip:AddLine(" ")
     GameTooltip:AddLine(ScoopifyDB.lockUI and L.TT_HINT_LOCKED or L.TT_HINT_MOVE, 0.6, 0.6, 0.6)
+    if not ScoopifyDB.lockUI then
+        GameTooltip:AddLine(L.TT_HINT_RESIZE, 0.6, 0.6, 0.6)
+    end
     GameTooltip:AddLine(L.TT_HINT_MENU, 0.6, 0.6, 0.6)
     GameTooltip:AddLine(L.TT_HINT_RESET_CURRENT, 0.6, 0.6, 0.6)
     GameTooltip:AddLine(L.TT_HINT_LOCK, 0.6, 0.6, 0.6)
@@ -571,3 +767,4 @@ UI.frame = frame
 UI.resetButton = resetBtn
 UI.settingsButton = settingsBtn
 UI.minimizeButton = minimizeBtn
+UI.resizeButton = resizeBtn

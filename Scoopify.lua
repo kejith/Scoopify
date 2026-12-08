@@ -1,7 +1,7 @@
 local addonName, ns = ...
 local L = ns.L
 
-ns.VERSION = "1.3.1"
+ns.VERSION = "1.4.0"
 ns.sessionScoops = 0
 
 local SOUND_THROTTLE = 0.1
@@ -23,6 +23,8 @@ local DEFAULTS = {
     uiRelativePoint = "CENTER",
     uiX = 0,
     uiY = 150,
+    uiWidth = 196,
+    uiHeight = 56,
     channel = "Master", -- "Master", "SFX", "Dialog"
     soundMode = "single", -- "single", "random", "per_char"
     soundId = "scoops_classic",
