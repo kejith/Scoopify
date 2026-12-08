@@ -9,7 +9,7 @@ The addon speaks English and German and follows the language of the game client.
 ## Features
 
 - **Damage & Heal crit split:** Tracks **Damage** and **Heal** critical hits separately across your resettable **Current** counter, **Character Total**, **Account Total**, and separate damage/heal crit records (with independent toggles to track either or both).
-- **GoldPerHour-style WoW HUD:** Classic tooltip-border window with slim title bar (`Settings`, `Pause/Play`, `Reset Current`, `Close`), proportional **Damage** & **Heal** status bars, golden footer divider, horizontal resizing, and individual checkboxes in Settings to show or hide every single element (*Current Counter*, *Damage Bar*, *Heal Bar*, *Crit Records*, *Character Total*, *Account Total*). Flashes on crits (gold on new records, emerald green on heals) and displays a class-colored character leaderboard on hover.
+- **GoldPerHour-style WoW HUD:** Classic tooltip-border window with slim title bar (`Settings`, `Pause/Play`, `Reset Current`, `Close`), clean **DMG** & **HEAL** text counters, golden footer divider, horizontal resizing, and individual checkboxes in Settings to show or hide every single element (*Current Counter*, *Damage*, *Heal*, *Crit Records*, *Character Total*, *Account Total*). Flashes on crits (gold on new records, emerald green on heals) and displays a class-colored character leaderboard on hover.
 - **Flexible sound engine:**
   - **Single (Global):** Play one chosen sound for all characters.
   - **Random (Pool):** Randomly picks from your checked sound pool without playing the exact same sound twice in a row.

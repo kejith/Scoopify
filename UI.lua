@@ -5,22 +5,17 @@ local UI = {}
 ns.UI = UI
 
 local ICON_PATH = "Interface\\AddOns\\" .. addonName .. "\\Media\\Icon"
-local MIN_WIDTH, MAX_WIDTH, DEFAULT_WIDTH = 164, 420, 240
+local MIN_WIDTH, MAX_WIDTH, DEFAULT_WIDTH = 164, 420, 224
 local PAD = 8
 local TITLE_HEIGHT = 20
-local BAR_HEIGHT = 18
-local BAR_GAP = 2
 local FOOTER_HEIGHT = 18
 
 local TEXTURE = {
-    bar = "Interface\\TargetingFrame\\UI-StatusBar",
     play = "Interface\\Buttons\\UI-SpellbookIcon-NextPage-Up",
     pause = "Interface\\TimeManager\\PauseButton",
     reset = "Interface\\TimeManager\\ResetButton",
     settings = "Interface\\Buttons\\UI-GuildButton-PublicNote-Up",
     highlight = "Interface\\Buttons\\UI-Common-MouseHilight",
-    damageIcon = "Interface\\Icons\\ability_criticalstrike",
-    healIcon = "Interface\\Icons\\spell_holy_flashheal",
 }
 
 local function Clamp(v, lo, hi)
@@ -33,16 +28,16 @@ end
 local modernBorder = TooltipBackdropTemplateMixin ~= nil
 local frame = CreateFrame("Frame", "ScoopifyCounterFrame", UIParent,
     modernBorder and "TooltipBackdropTemplate" or "BackdropTemplate")
-frame:SetSize(DEFAULT_WIDTH, 96)
+frame:SetSize(DEFAULT_WIDTH, 82)
 frame:SetPoint("CENTER", 0, 150)
 frame:SetClampedToScreen(true)
 frame:SetMovable(true)
 frame:SetResizable(true)
 if frame.SetResizeBounds then
-    frame:SetResizeBounds(MIN_WIDTH, 32, MAX_WIDTH, 220)
+    frame:SetResizeBounds(MIN_WIDTH, 28, MAX_WIDTH, 200)
 elseif frame.SetMinResize and frame.SetMaxResize then
-    frame:SetMinResize(MIN_WIDTH, 32)
-    frame:SetMaxResize(MAX_WIDTH, 220)
+    frame:SetMinResize(MIN_WIDTH, 28)
+    frame:SetMaxResize(MAX_WIDTH, 200)
 end
 frame:EnableMouse(true)
 frame:RegisterForDrag("LeftButton")
@@ -176,41 +171,14 @@ pausedSubtext:SetJustifyH("RIGHT")
 pausedSubtext:SetText(L.HUD_PAUSED_HINT)
 pausedSubtext:Hide()
 
--- Section 2: Dynamic Damage & Heal StatusBars (exact GoldPerHour bar design)
-local function CreateCategoryBar(iconPath, colorR, colorG, colorB, labelText)
-    local bar = CreateFrame("StatusBar", nil, frame)
-    bar:SetHeight(BAR_HEIGHT)
-    bar:SetStatusBarTexture(TEXTURE.bar)
-    bar:SetStatusBarColor(colorR, colorG, colorB, 0.9)
-    bar:SetMinMaxValues(0, 1)
-    bar:SetValue(0)
+-- Section 2: Clean DMG / HEAL text line (no bars)
+local dmgText = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+dmgText:SetJustifyH("LEFT")
+dmgText:Hide()
 
-    local bg = bar:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints()
-    bg:SetColorTexture(1, 1, 1, 0.06)
-
-    local icon = bar:CreateTexture(nil, "OVERLAY")
-    icon:SetSize(BAR_HEIGHT, BAR_HEIGHT)
-    icon:SetPoint("LEFT")
-    icon:SetTexture(iconPath)
-    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-
-    local name = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    name:SetPoint("LEFT", icon, "RIGHT", 4, 0)
-    name:SetText(labelText)
-    bar.nameText = name
-
-    local amount = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    amount:SetPoint("RIGHT", -4, 0)
-    amount:SetJustifyH("RIGHT")
-    bar.amountText = amount
-
-    bar:Hide()
-    return bar
-end
-
-local damageBar = CreateCategoryBar(TEXTURE.damageIcon, 0.90, 0.48, 0.16, L.HUD_DAMAGE_FULL)
-local healBar = CreateCategoryBar(TEXTURE.healIcon, 0.22, 0.78, 0.42, L.HUD_HEAL_FULL)
+local healText = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+healText:SetJustifyH("RIGHT")
+healText:Hide()
 
 -- Section 3: Optional Crit Records row
 local recordsLeft = frame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
@@ -327,15 +295,14 @@ function UI:Layout()
     end
 
     local showCurrent = ScoopifyDB.showCurrent ~= false
-    local showDmgBar = (ScoopifyDB.showDamageBar ~= false) and (ScoopifyDB.trackDamage ~= false)
-    local showHealBar = (ScoopifyDB.showHealBar ~= false) and (ScoopifyDB.trackHeal ~= false)
+    local showDmg = (ScoopifyDB.showDamage ~= false) and (ScoopifyDB.trackDamage ~= false)
+    local showHeal = (ScoopifyDB.showHeal ~= false) and (ScoopifyDB.trackHeal ~= false)
     local showRecords = ScoopifyDB.showRecords == true
     local showChar = ScoopifyDB.showCharTotal ~= false
     local showAcc = ScoopifyDB.showAccountTotal ~= false
     local showFooter = showChar or showAcc
 
-    -- If the user hides all body sections, show the live count in the title bar cleanly
-    local hasBody = showCurrent or showDmgBar or showHealBar or showRecords
+    local hasBody = showCurrent or showDmg or showHeal or showRecords
     if not hasBody then
         titleText:SetText(L.ADDON_TITLE .. " |cffffffff" .. ns:FormatNumber(currentCount) .. "|r")
     else
@@ -358,45 +325,42 @@ function UI:Layout()
         else
             pausedSubtext:Hide()
         end
-        y = y + 22
+        y = y + 20
     else
         bigCountText:Hide()
         bigCountLabel:Hide()
         pausedSubtext:Hide()
     end
 
-    -- 2) Damage & Heal Bars (proportional fill like GoldPerHour category bars)
-    local barMax = math.max(curDmg, curHeal, 1)
-    if showDmgBar then
-        damageBar:ClearAllPoints()
-        damageBar:SetPoint("TOPLEFT", frame, "TOPLEFT", PAD, -y)
-        damageBar:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -PAD, -y)
-        damageBar.nameText:SetText(narrow and L.HUD_DAMAGE_LABEL or L.HUD_DAMAGE_FULL)
-        damageBar.amountText:SetText(ns:FormatNumber(curDmg))
-        damageBar:SetMinMaxValues(0, barMax)
-        damageBar:SetValue(curDmg)
-        damageBar:Show()
-        y = y + BAR_HEIGHT + BAR_GAP
-    else
-        damageBar:Hide()
-    end
+    -- 2) Clean DMG / HEAL text line (no bars)
+    if showDmg or showHeal then
+        if showDmg then
+            dmgText:ClearAllPoints()
+            dmgText:SetPoint("TOPLEFT", frame, "TOPLEFT", PAD, -y)
+            dmgText:SetText("|cffffa64d" .. L.HUD_DAMAGE_LABEL .. ":|r |cffffffff" .. ns:FormatNumber(curDmg) .. "|r")
+            dmgText:Show()
+        else
+            dmgText:Hide()
+        end
 
-    if showHealBar then
-        healBar:ClearAllPoints()
-        healBar:SetPoint("TOPLEFT", frame, "TOPLEFT", PAD, -y)
-        healBar:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -PAD, -y)
-        healBar.nameText:SetText(narrow and L.HUD_HEAL_LABEL or L.HUD_HEAL_FULL)
-        healBar.amountText:SetText(ns:FormatNumber(curHeal))
-        healBar:SetMinMaxValues(0, barMax)
-        healBar:SetValue(curHeal)
-        healBar:Show()
-        y = y + BAR_HEIGHT + BAR_GAP
+        if showHeal then
+            healText:ClearAllPoints()
+            if showDmg then
+                healText:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -PAD, -y)
+                healText:SetJustifyH("RIGHT")
+            else
+                healText:SetPoint("TOPLEFT", frame, "TOPLEFT", PAD, -y)
+                healText:SetJustifyH("LEFT")
+            end
+            healText:SetText("|cff4ce68a" .. L.HUD_HEAL_LABEL .. ":|r |cffffffff" .. ns:FormatNumber(curHeal) .. "|r")
+            healText:Show()
+        else
+            healText:Hide()
+        end
+        y = y + 16
     else
-        healBar:Hide()
-    end
-
-    if showDmgBar or showHealBar then
-        y = y + 2
+        dmgText:Hide()
+        healText:Hide()
     end
 
     -- 3) Optional Records row
@@ -450,7 +414,7 @@ function UI:Layout()
             footerRight:Hide()
         end
 
-        y = y + FOOTER_HEIGHT + 8
+        y = y + FOOTER_HEIGHT + 6
     else
         footerLine:Hide()
         footerLeft:Hide()
@@ -458,12 +422,7 @@ function UI:Layout()
         y = y + 4
     end
 
-    local targetH = hasBody or showFooter and math.max(TITLE_HEIGHT + 8, y) or (TITLE_HEIGHT + 6)
-    if not hasBody and not showFooter then
-        targetH = TITLE_HEIGHT + 6
-    else
-        targetH = math.max(TITLE_HEIGHT + 8, y)
-    end
+    local targetH = (not hasBody and not showFooter) and (TITLE_HEIGHT + 6) or math.max(TITLE_HEIGHT + 8, y)
     frame:SetHeight(targetH)
 end
 
@@ -635,5 +594,5 @@ UI.toggleButton = toggleButton
 UI.settingsButton = settingsButton
 UI.closeButton = closeButton
 UI.resizeButton = resizeButton
-UI.damageBar = damageBar
-UI.healBar = healBar
+UI.dmgText = dmgText
+UI.healText = healText

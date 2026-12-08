@@ -505,28 +505,28 @@ def test_ui_options_and_slash():
 
     # Test configurable HUD elements & responsive widths
     for cfg in (
-        {"showCurrent": True, "showDamageBar": True, "showHealBar": True, "showRecords": True, "showCharTotal": True, "showAccountTotal": True},
-        {"showCurrent": True, "showDamageBar": False, "showHealBar": False, "showRecords": False, "showCharTotal": True, "showAccountTotal": True},
-        {"showCurrent": False, "showDamageBar": False, "showHealBar": False, "showRecords": False, "showCharTotal": False, "showAccountTotal": False},
+        {"showCurrent": True, "showDamage": True, "showHeal": True, "showRecords": True, "showCharTotal": True, "showAccountTotal": True},
+        {"showCurrent": True, "showDamage": False, "showHeal": False, "showRecords": False, "showCharTotal": True, "showAccountTotal": True},
+        {"showCurrent": False, "showDamage": False, "showHeal": False, "showRecords": False, "showCharTotal": False, "showAccountTotal": False},
     ):
         for k, v in cfg.items():
             db[k] = v
-        for w in (170, 240, 340):
+        for w in (170, 224, 340):
             ns.UI.frame.SetWidth(ns.UI.frame, w)
             ns.UI.Layout(ns.UI)
         ns.UI.Update(ns.UI)
 
     # Restore defaults & verify element visibility
     db.showCurrent = True
-    db.showDamageBar = True
-    db.showHealBar = True
+    db.showDamage = True
+    db.showHeal = True
     db.showRecords = False
     db.showCharTotal = True
     db.showAccountTotal = True
     db.lockUI = False
     ns.UI.Update(ns.UI)
-    assert ns.UI.damageBar.IsShown(ns.UI.damageBar) is True
-    assert ns.UI.healBar.IsShown(ns.UI.healBar) is True
+    assert ns.UI.dmgText.IsShown(ns.UI.dmgText) is True
+    assert ns.UI.healText.IsShown(ns.UI.healText) is True
 
     # Interactive horizontal resize saves width and hides grip when locked
     assert ns.UI.resizeButton.IsShown(ns.UI.resizeButton) is True

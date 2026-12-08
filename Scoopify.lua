@@ -1,7 +1,7 @@
 local addonName, ns = ...
 local L = ns.L
 
-ns.VERSION = "1.5.0"
+ns.VERSION = "1.5.1"
 ns.sessionScoops = 0
 
 local SOUND_THROTTLE = 0.1
@@ -18,8 +18,8 @@ local DEFAULTS = {
     trackDamage = true,
     trackHeal = true,
     showCurrent = true,
-    showDamageBar = true,
-    showHealBar = true,
+    showDamage = true,
+    showHeal = true,
     showRecords = false,
     showCharTotal = true,
     showAccountTotal = true,

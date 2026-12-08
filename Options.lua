@@ -528,13 +528,13 @@ function Options:Init()
         function() return ScoopifyDB.showCurrent ~= false end,
         function(v) ScoopifyDB.showCurrent = v end
     )
-    CreateCheckbox(content, L.OPT_SHOW_DMG_BAR, 185, y,
-        function() return ScoopifyDB.showDamageBar ~= false end,
-        function(v) ScoopifyDB.showDamageBar = v end
+    CreateCheckbox(content, L.OPT_SHOW_DMG, 185, y,
+        function() return ScoopifyDB.showDamage ~= false end,
+        function(v) ScoopifyDB.showDamage = v end
     )
-    CreateCheckbox(content, L.OPT_SHOW_HEAL_BAR, 355, y,
-        function() return ScoopifyDB.showHealBar ~= false end,
-        function(v) ScoopifyDB.showHealBar = v end
+    CreateCheckbox(content, L.OPT_SHOW_HEAL, 355, y,
+        function() return ScoopifyDB.showHeal ~= false end,
+        function(v) ScoopifyDB.showHeal = v end
     )
     y = y - 24
 
