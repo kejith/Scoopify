@@ -5,8 +5,8 @@ local UI = {}
 ns.UI = UI
 
 local ICON_PATH = "Interface\\AddOns\\" .. addonName .. "\\Media\\Icon"
-local HEADER_HEIGHT = 28
-local DEFAULT_WIDTH = 228
+local HEADER_HEIGHT = 22
+local DEFAULT_WIDTH = 196
 
 local function HasAtlas(name)
     return C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(name) ~= nil
@@ -22,14 +22,14 @@ local function ApplyAtlasOrColor(tex, atlasName, r, g, b, a)
 end
 
 local frame = CreateFrame("Frame", "ScoopifyCounterFrame", UIParent, "BackdropTemplate")
-frame:SetSize(DEFAULT_WIDTH, 92)
+frame:SetSize(DEFAULT_WIDTH, 56)
 frame:SetPoint("CENTER", 0, 150)
 frame:SetMovable(true)
 frame:EnableMouse(true)
 frame:RegisterForDrag("LeftButton")
 frame:SetClampedToScreen(true)
 
--- Native WoW Forever DamageMeter-style header bar
+-- Compact native WoW Forever DamageMeter-style header bar
 local headerBg = frame:CreateTexture(nil, "BACKGROUND", nil, 1)
 headerBg:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
 headerBg:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
@@ -44,16 +44,20 @@ if not usingNativeHeader then
     headerLine:SetColorTexture(0.78, 0.61, 0.2, 0.75)
 end
 
--- Header icon & title
+-- Header icon, title & live counter right inside the slim header bar
 local headerIcon = frame:CreateTexture(nil, "OVERLAY")
-headerIcon:SetSize(16, 16)
-headerIcon:SetPoint("LEFT", headerBg, "LEFT", 6, 1)
+headerIcon:SetSize(14, 14)
+headerIcon:SetPoint("LEFT", headerBg, "LEFT", 5, 1)
 headerIcon:SetTexture(ICON_PATH)
 headerIcon:SetTexCoord(0.06, 0.94, 0.06, 0.94)
 
-local headerTitle = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalMed1")
-headerTitle:SetPoint("LEFT", headerIcon, "RIGHT", 5, 0)
+local headerTitle = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+headerTitle:SetPoint("LEFT", headerIcon, "RIGHT", 4, 0)
 headerTitle:SetJustifyH("LEFT")
+local titleFont = headerTitle:GetFont()
+if titleFont then
+    headerTitle:SetFont(titleFont, 12, "OUTLINE")
+end
 headerTitle:SetText(L.ADDON_TITLE)
 headerTitle:SetTextColor(1, 0.82, 0)
 
@@ -69,10 +73,10 @@ local function AttachButtonTooltip(btn, text)
     end)
 end
 
--- Button 1 (rightmost): Collapse / Expand (native WoW Forever DamageMeter button)
+-- Button 1 (rightmost): Collapse / Expand
 local minimizeBtn = CreateFrame("Button", nil, frame)
-minimizeBtn:SetSize(18, 19)
-minimizeBtn:SetPoint("RIGHT", headerBg, "RIGHT", -4, 1)
+minimizeBtn:SetSize(15, 16)
+minimizeBtn:SetPoint("RIGHT", headerBg, "RIGHT", -3, 1)
 minimizeBtn:SetFrameLevel(frame:GetFrameLevel() + 3)
 
 local function UpdateMinimizeButtonArt(isMinimized)
@@ -98,9 +102,9 @@ minimizeBtn:SetScript("OnClick", function()
     UI:Update()
 end)
 
--- Button 2: Settings gear (native WoW Forever DamageMeter gear button)
+-- Button 2: Settings gear
 local settingsBtn = CreateFrame("Button", nil, frame)
-settingsBtn:SetSize(20, 20)
+settingsBtn:SetSize(17, 17)
 settingsBtn:SetPoint("RIGHT", minimizeBtn, "LEFT", -2, 0)
 settingsBtn:SetFrameLevel(frame:GetFrameLevel() + 3)
 if settingsBtn.SetNormalAtlas and HasAtlas("common-dropdown-a-button-settings-shadowless") then
@@ -122,9 +126,9 @@ settingsBtn:SetScript("OnClick", function()
     end
 end)
 
--- Button 3: Reset Current counter
+-- Button 3: Reset Current counter (clean circular undo arrow inside matching button frame)
 local resetBtn = CreateFrame("Button", nil, frame)
-resetBtn:SetSize(20, 20)
+resetBtn:SetSize(17, 17)
 resetBtn:SetPoint("RIGHT", settingsBtn, "LEFT", -2, 0)
 resetBtn:SetFrameLevel(frame:GetFrameLevel() + 3)
 if resetBtn.SetNormalAtlas and HasAtlas("common-dropdown-a-button-shadowless") then
@@ -136,10 +140,10 @@ if resetBtn.SetNormalAtlas and HasAtlas("common-dropdown-a-button-shadowless") t
         resetBtn:SetHighlightAtlas("common-dropdown-a-button-hover")
     end
     local icon = resetBtn:CreateTexture(nil, "OVERLAY")
-    icon:SetSize(12, 12)
+    icon:SetSize(10, 10)
     icon:SetPoint("CENTER", 0, 0)
-    if icon.SetAtlas and HasAtlas("uitools-icon-refresh") then
-        icon:SetAtlas("uitools-icon-refresh", false)
+    if icon.SetAtlas and HasAtlas("common-icon-undo") then
+        icon:SetAtlas("common-icon-undo", false)
         icon:SetVertexColor(1, 0.82, 0, 0.95)
     else
         icon:SetTexture("Interface\\TimeManager\\ResetButton")
@@ -155,7 +159,7 @@ end)
 
 headerTitle:SetPoint("RIGHT", resetBtn, "LEFT", -4, 0)
 
--- Body container (hidden when minimized)
+-- Compact body container (hidden when minimized)
 local body = CreateFrame("Frame", nil, frame)
 body:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, -(HEADER_HEIGHT - 2))
 body:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
@@ -164,25 +168,30 @@ local bodyBg = body:CreateTexture(nil, "BACKGROUND", nil, 0)
 bodyBg:SetAllPoints(body)
 local usingNativeBody = ApplyAtlasOrColor(bodyBg, "damagemeters-background", 0.05, 0.05, 0.05, 0.72)
 if usingNativeBody then
-    bodyBg:SetAlpha(0.82)
+    bodyBg:SetAlpha(0.8)
 end
 
--- Row 1 bar (primary counter or Damage bar in split mode)
+-- Compact split bars (used in "split" mode)
 local primaryRowBg = body:CreateTexture(nil, "BACKGROUND", nil, 1)
-primaryRowBg:SetPoint("TOPLEFT", body, "TOPLEFT", 5, -5)
-primaryRowBg:SetPoint("TOPRIGHT", body, "TOPRIGHT", -5, -5)
-primaryRowBg:SetHeight(22)
+primaryRowBg:SetPoint("TOPLEFT", body, "TOPLEFT", 4, -3)
+primaryRowBg:SetPoint("TOPRIGHT", body, "TOPRIGHT", -4, -3)
+primaryRowBg:SetHeight(17)
 if not ApplyAtlasOrColor(primaryRowBg, "ui-damagemeters-bar-shadowbg", 0.14, 0.11, 0.06, 0.55) then
     primaryRowBg:SetColorTexture(0.14, 0.11, 0.06, 0.55)
 else
     primaryRowBg:SetAlpha(0.75)
 end
+primaryRowBg:Hide()
 
--- Row 2 bar (used in DMG / HEAL Split mode for Heal crits)
+local primaryRowTint = body:CreateTexture(nil, "BACKGROUND", nil, 2)
+primaryRowTint:SetAllPoints(primaryRowBg)
+primaryRowTint:SetColorTexture(0.85, 0.45, 0.12, 0.2)
+primaryRowTint:Hide()
+
 local secondRowBg = body:CreateTexture(nil, "BACKGROUND", nil, 1)
-secondRowBg:SetPoint("TOPLEFT", primaryRowBg, "BOTTOMLEFT", 0, -3)
-secondRowBg:SetPoint("TOPRIGHT", primaryRowBg, "BOTTOMRIGHT", 0, -3)
-secondRowBg:SetHeight(22)
+secondRowBg:SetPoint("TOPLEFT", primaryRowBg, "BOTTOMLEFT", 0, -2)
+secondRowBg:SetPoint("TOPRIGHT", primaryRowBg, "BOTTOMRIGHT", 0, -2)
+secondRowBg:SetHeight(17)
 if not ApplyAtlasOrColor(secondRowBg, "ui-damagemeters-bar-shadowbg", 0.06, 0.14, 0.09, 0.55) then
     secondRowBg:SetColorTexture(0.06, 0.14, 0.09, 0.55)
 else
@@ -195,14 +204,9 @@ secondRowTint:SetAllPoints(secondRowBg)
 secondRowTint:SetColorTexture(0.16, 0.65, 0.35, 0.22)
 secondRowTint:Hide()
 
-local primaryRowTint = body:CreateTexture(nil, "BACKGROUND", nil, 2)
-primaryRowTint:SetAllPoints(primaryRowBg)
-primaryRowTint:SetColorTexture(0.85, 0.45, 0.12, 0.2)
-primaryRowTint:Hide()
-
 -- Additive crit flash overlays
 local flashGlow = body:CreateTexture(nil, "ARTWORK", nil, 2)
-flashGlow:SetAllPoints(primaryRowBg)
+flashGlow:SetAllPoints(body)
 flashGlow:SetColorTexture(1, 0.82, 0, 0)
 flashGlow:SetBlendMode("ADD")
 flashGlow:Hide()
@@ -220,54 +224,50 @@ dragBorder:SetHeight(2)
 dragBorder:SetColorTexture(1, 0.82, 0, 0.9)
 dragBorder:Hide()
 
-local primaryLabel = body:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-primaryLabel:SetPoint("LEFT", primaryRowBg, "LEFT", 7, 0)
+-- Bar texts (used in "split" mode)
+local primaryLabel = body:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+primaryLabel:SetPoint("LEFT", primaryRowBg, "LEFT", 6, 0)
 primaryLabel:SetJustifyH("LEFT")
-primaryLabel:SetTextColor(0.95, 0.86, 0.62)
+primaryLabel:SetTextColor(1, 0.78, 0.45)
+primaryLabel:Hide()
 
-local primaryValue = body:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-primaryValue:SetPoint("RIGHT", primaryRowBg, "RIGHT", -7, 0)
+local primaryValue = body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+primaryValue:SetPoint("RIGHT", primaryRowBg, "RIGHT", -6, 0)
 primaryValue:SetJustifyH("RIGHT")
-local valueFont = primaryValue:GetFont()
-if valueFont then
-    primaryValue:SetFont(valueFont, 15, "OUTLINE")
-end
 primaryValue:SetTextColor(1, 0.84, 0.12)
+primaryValue:Hide()
 
-local secondLabel = body:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-secondLabel:SetPoint("LEFT", secondRowBg, "LEFT", 7, 0)
+local secondLabel = body:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+secondLabel:SetPoint("LEFT", secondRowBg, "LEFT", 6, 0)
 secondLabel:SetJustifyH("LEFT")
 secondLabel:SetTextColor(0.6, 0.95, 0.72)
 secondLabel:Hide()
 
-local secondValue = body:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-secondValue:SetPoint("RIGHT", secondRowBg, "RIGHT", -7, 0)
+local secondValue = body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+secondValue:SetPoint("RIGHT", secondRowBg, "RIGHT", -6, 0)
 secondValue:SetJustifyH("RIGHT")
-if valueFont then
-    secondValue:SetFont(valueFont, 15, "OUTLINE")
-end
 secondValue:SetTextColor(0.35, 0.95, 0.55)
 secondValue:Hide()
 
--- Compact DMG / HEAL split strip (used in "all" mode)
+-- Compact row 1 (DMG / HEAL in "all" mode)
 local splitLeft = body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-splitLeft:SetPoint("TOPLEFT", primaryRowBg, "BOTTOMLEFT", 4, -4)
+splitLeft:SetPoint("TOPLEFT", body, "TOPLEFT", 7, -4)
 splitLeft:SetJustifyH("LEFT")
 splitLeft:Hide()
 
 local splitRight = body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-splitRight:SetPoint("TOPRIGHT", primaryRowBg, "BOTTOMRIGHT", -4, -4)
+splitRight:SetPoint("TOPRIGHT", body, "TOPRIGHT", -7, -4)
 splitRight:SetJustifyH("RIGHT")
 splitRight:Hide()
 
--- Totals footer (Char / Account)
+-- Compact totals row (Char / Gesamt)
 local secondaryLeft = body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-secondaryLeft:SetPoint("TOPLEFT", primaryRowBg, "BOTTOMLEFT", 4, -5)
+secondaryLeft:SetPoint("TOPLEFT", body, "TOPLEFT", 7, -4)
 secondaryLeft:SetJustifyH("LEFT")
 secondaryLeft:SetTextColor(0.84, 0.8, 0.72)
 
 local secondaryRight = body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-secondaryRight:SetPoint("TOPRIGHT", primaryRowBg, "BOTTOMRIGHT", -4, -5)
+secondaryRight:SetPoint("TOPRIGHT", body, "TOPRIGHT", -7, -4)
 secondaryRight:SetJustifyH("RIGHT")
 secondaryRight:SetTextColor(0.84, 0.8, 0.72)
 
@@ -313,18 +313,21 @@ function UI:Update()
 
     UpdateMinimizeButtonArt(isMinimized)
 
-    if isMinimized then
+    -- Header always carries the main number cleanly so no extra row is wasted
+    local headerNum = (mode == "char" and charStr) or (mode == "total" and totalStr) or currentStr
+    headerTitle:SetText(L.ADDON_TITLE .. " |cffffffff" .. headerNum .. "|r")
+
+    if isMinimized or mode == "current" or mode == "char" or mode == "total" then
         body:Hide()
-        local headerNum = (mode == "char" and charStr) or (mode == "total" and totalStr) or currentStr
-        headerTitle:SetText(L.ADDON_TITLE .. " |cffffffff" .. headerNum .. "|r")
         frame:SetHeight(HEADER_HEIGHT)
         frame:SetWidth(DEFAULT_WIDTH)
     else
         body:Show()
-        headerTitle:SetText(L.ADDON_TITLE)
 
-        -- Reset optional elements
+        primaryRowBg:Hide()
         primaryRowTint:Hide()
+        primaryLabel:Hide()
+        primaryValue:Hide()
         secondRowBg:Hide()
         secondRowTint:Hide()
         secondLabel:Hide()
@@ -333,14 +336,14 @@ function UI:Update()
         splitRight:Hide()
         secondaryLeft:Hide()
         secondaryRight:Hide()
-        primaryLabel:SetTextColor(0.95, 0.86, 0.62)
-        primaryValue:SetTextColor(1, 0.84, 0.12)
 
         if mode == "split" then
+            primaryRowBg:Show()
             primaryRowTint:Show()
             primaryLabel:SetText(L.HUD_DAMAGE_FULL)
-            primaryLabel:SetTextColor(1, 0.78, 0.45)
+            primaryLabel:Show()
             primaryValue:SetText(curDmgStr)
+            primaryValue:Show()
 
             secondRowBg:Show()
             secondRowTint:Show()
@@ -350,42 +353,25 @@ function UI:Update()
             secondValue:Show()
 
             secondaryLeft:ClearAllPoints()
-            secondaryLeft:SetPoint("TOPLEFT", secondRowBg, "BOTTOMLEFT", 4, -5)
+            secondaryLeft:SetPoint("TOPLEFT", secondRowBg, "BOTTOMLEFT", 3, -3)
             secondaryRight:ClearAllPoints()
-            secondaryRight:SetPoint("TOPRIGHT", secondRowBg, "BOTTOMRIGHT", -4, -5)
+            secondaryRight:SetPoint("TOPRIGHT", secondRowBg, "BOTTOMRIGHT", -3, -3)
             secondaryLeft:SetText(L.HUD_CHAR_LABEL .. ": |cffffffff" .. charStr .. "|r")
             secondaryRight:SetText(L.HUD_TOTAL_LABEL .. ": |cffffd100" .. totalStr .. "|r")
             secondaryLeft:Show()
             secondaryRight:Show()
-            frame:SetHeight(HEADER_HEIGHT + 73)
-        elseif mode == "current" then
-            primaryLabel:SetText(L.HUD_CURRENT_LABEL)
-            primaryValue:SetText(currentStr)
-            frame:SetHeight(HEADER_HEIGHT + 30)
-        elseif mode == "char" then
-            primaryLabel:SetText(L.HUD_CHAR_LABEL)
-            primaryValue:SetText(charStr)
-            frame:SetHeight(HEADER_HEIGHT + 30)
-        elseif mode == "total" then
-            primaryLabel:SetText(L.HUD_TOTAL_LABEL)
-            primaryValue:SetText(totalStr)
-            frame:SetHeight(HEADER_HEIGHT + 30)
+            frame:SetHeight(HEADER_HEIGHT + 56)
         elseif mode == "both" then
-            primaryLabel:SetText(L.HUD_CHAR_LABEL)
-            primaryValue:SetText(charStr)
             secondaryLeft:ClearAllPoints()
-            secondaryLeft:SetPoint("TOPLEFT", primaryRowBg, "BOTTOMLEFT", 4, -5)
+            secondaryLeft:SetPoint("TOPLEFT", body, "TOPLEFT", 7, -4)
             secondaryRight:ClearAllPoints()
-            secondaryRight:SetPoint("TOPRIGHT", primaryRowBg, "BOTTOMRIGHT", -4, -5)
-            secondaryLeft:SetText(L.HUD_TOTAL_LABEL .. ":")
-            secondaryRight:SetText("|cffffd100" .. totalStr .. "|r")
+            secondaryRight:SetPoint("TOPRIGHT", body, "TOPRIGHT", -7, -4)
+            secondaryLeft:SetText(L.HUD_CHAR_LABEL .. ": |cffffffff" .. charStr .. "|r")
+            secondaryRight:SetText(L.HUD_TOTAL_LABEL .. ": |cffffd100" .. totalStr .. "|r")
             secondaryLeft:Show()
             secondaryRight:Show()
-            frame:SetHeight(HEADER_HEIGHT + 48)
+            frame:SetHeight(HEADER_HEIGHT + 20)
         else
-            primaryLabel:SetText(L.HUD_CURRENT_LABEL)
-            primaryValue:SetText(currentStr)
-
             local showSplit = (ScoopifyDB.trackDamage ~= false) and (ScoopifyDB.trackHeal ~= false)
             if showSplit then
                 splitLeft:SetText("|cffffa64d" .. L.HUD_DAMAGE_LABEL .. ":|r |cffffffff" .. curDmgStr .. "|r")
@@ -394,16 +380,16 @@ function UI:Update()
                 splitRight:Show()
 
                 secondaryLeft:ClearAllPoints()
-                secondaryLeft:SetPoint("TOPLEFT", splitLeft, "BOTTOMLEFT", 0, -4)
+                secondaryLeft:SetPoint("TOPLEFT", splitLeft, "BOTTOMLEFT", 0, -2)
                 secondaryRight:ClearAllPoints()
-                secondaryRight:SetPoint("TOPRIGHT", splitRight, "BOTTOMRIGHT", 0, -4)
-                frame:SetHeight(HEADER_HEIGHT + 64)
+                secondaryRight:SetPoint("TOPRIGHT", splitRight, "BOTTOMRIGHT", 0, -2)
+                frame:SetHeight(HEADER_HEIGHT + 34)
             else
                 secondaryLeft:ClearAllPoints()
-                secondaryLeft:SetPoint("TOPLEFT", primaryRowBg, "BOTTOMLEFT", 4, -5)
+                secondaryLeft:SetPoint("TOPLEFT", body, "TOPLEFT", 7, -4)
                 secondaryRight:ClearAllPoints()
-                secondaryRight:SetPoint("TOPRIGHT", primaryRowBg, "BOTTOMRIGHT", -4, -5)
-                frame:SetHeight(HEADER_HEIGHT + 48)
+                secondaryRight:SetPoint("TOPRIGHT", body, "TOPRIGHT", -7, -4)
+                frame:SetHeight(HEADER_HEIGHT + 20)
             end
 
             secondaryLeft:SetText(L.HUD_CHAR_LABEL .. ": |cffffffff" .. charStr .. "|r")
@@ -412,14 +398,13 @@ function UI:Update()
             secondaryRight:Show()
         end
 
-        local row1W = (primaryLabel:GetStringWidth() or 60) + (primaryValue:GetStringWidth() or 30) + 38
         local splitW = splitLeft:IsShown()
-            and ((splitLeft:GetStringWidth() or 0) + (splitRight:GetStringWidth() or 0) + 36)
+            and ((splitLeft:GetStringWidth() or 0) + (splitRight:GetStringWidth() or 0) + 28)
             or 0
         local row2W = secondaryLeft:IsShown()
-            and ((secondaryLeft:GetStringWidth() or 0) + (secondaryRight:GetStringWidth() or 0) + 36)
+            and ((secondaryLeft:GetStringWidth() or 0) + (secondaryRight:GetStringWidth() or 0) + 28)
             or 0
-        frame:SetWidth(math.max(DEFAULT_WIDTH, math.floor(math.max(row1W, splitW, row2W))))
+        frame:SetWidth(math.max(DEFAULT_WIDTH, math.floor(math.max(splitW, row2W))))
     end
 
     if ScoopifyDB.active then
@@ -438,25 +423,22 @@ function UI:Flash(isRecord, kind)
     if body:IsShown() then
         local targetGlow = (isHeal and secondRowBg:IsShown()) and flashGlowHeal or flashGlow
         if isRecord then
-            targetGlow:SetColorTexture(1, 0.82, 0.1, 0.55)
+            targetGlow:SetColorTexture(1, 0.82, 0.1, 0.45)
         elseif isHeal then
-            targetGlow:SetColorTexture(0.2, 0.9, 0.45, 0.4)
+            targetGlow:SetColorTexture(0.2, 0.9, 0.45, 0.3)
         else
             local r, g, b = ns:HexToRGB(ScoopifyDB and ScoopifyDB.color)
-            targetGlow:SetColorTexture(r, g, b, 0.35)
+            targetGlow:SetColorTexture(r, g, b, 0.25)
         end
         targetGlow:Show()
-        if isHeal and secondValue:IsShown() then
-            secondValue:SetTextColor(0.75, 1, 0.85)
-        else
-            primaryValue:SetTextColor(1, 0.96, 0.55)
-        end
+    end
+
+    if isRecord then
+        headerTitle:SetTextColor(1, 0.96, 0.55)
+    elseif isHeal then
+        headerTitle:SetTextColor(0.4, 1, 0.65)
     else
-        if isHeal then
-            headerTitle:SetTextColor(0.4, 1, 0.65)
-        else
-            headerTitle:SetTextColor(1, 1, 0.65)
-        end
+        headerTitle:SetTextColor(1, 0.95, 0.6)
     end
 
     if C_Timer and C_Timer.After then
@@ -464,8 +446,6 @@ function UI:Flash(isRecord, kind)
             if myToken ~= flashToken then return end
             flashGlow:Hide()
             flashGlowHeal:Hide()
-            primaryValue:SetTextColor(1, 0.84, 0.12)
-            secondValue:SetTextColor(0.35, 0.95, 0.55)
             headerTitle:SetTextColor(1, 0.82, 0)
         end)
     end
