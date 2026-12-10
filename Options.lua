@@ -8,6 +8,7 @@ local optionsCategory = nil
 local panel = nil
 local content = nil
 local refreshCallbacks = {}
+local sectionHeaders = {}
 local summaryText = nil
 local poolContainer = nil
 local customSectionAnchor = nil
@@ -50,6 +51,32 @@ local function HidePopupMenu()
     end
 end
 
+local function ApplyPopupTheme()
+    if not popupMenu then return end
+    local scheme = ns.GetColorScheme and ns:GetColorScheme() or "classic"
+    if scheme == "velvet_rose" then
+        popupMenu:SetBackdropColor(0.122, 0.055, 0.094, 0.96)
+        popupMenu:SetBackdropBorderColor(0.902, 0.600, 0.710, 1)
+    elseif scheme == "vivid_rose" then
+        popupMenu:SetBackdropColor(0.282, 0.055, 0.184, 0.96)
+        popupMenu:SetBackdropBorderColor(1.0, 0.361, 0.659, 1)
+    else
+        popupMenu:SetBackdropColor(0.08, 0.09, 0.12, 0.96)
+        popupMenu:SetBackdropBorderColor(0.5, 0.5, 0.55, 1)
+    end
+    for _, row in ipairs(popupMenu.rows or {}) do
+        if row.bg then
+            if scheme == "velvet_rose" then
+                row.bg:SetColorTexture(0.902, 0.600, 0.710, 0.28)
+            elseif scheme == "vivid_rose" then
+                row.bg:SetColorTexture(1.0, 0.361, 0.659, 0.35)
+            else
+                row.bg:SetColorTexture(0.25, 0.45, 0.7, 0.45)
+            end
+        end
+    end
+end
+
 local function ShowSoundPopup(anchor, items, selectedId, onSelect)
     if not popupMenu then
         popupMenu = CreateFrame("Frame", "ScoopifySoundPopupMenu", UIParent, "BackdropTemplate")
@@ -60,8 +87,6 @@ local function ShowSoundPopup(anchor, items, selectedId, onSelect)
             edgeFile = "Interface\\Buttons\\WHITE8X8",
             edgeSize = 1,
         })
-        popupMenu:SetBackdropColor(0.08, 0.09, 0.12, 0.96)
-        popupMenu:SetBackdropBorderColor(0.5, 0.5, 0.55, 1)
         popupMenu.rows = {}
         popupMenu:EnableMouse(true)
         popupMenu:SetScript("OnHide", function(self)
@@ -82,6 +107,10 @@ local function ShowSoundPopup(anchor, items, selectedId, onSelect)
     local rowHeight = 20
     local maxVisible = math.min(#items, 18)
     local width = 230
+    local scheme = ns.GetColorScheme and ns:GetColorScheme() or "classic"
+    local selHex = (scheme == "velvet_rose" and "|cffF5C2D1* ")
+        or (scheme == "vivid_rose" and "|cffFFE2B8* ")
+        or "|cffFFD100* "
 
     for i = 1, maxVisible do
         local item = items[i]
@@ -109,7 +138,7 @@ local function ShowSoundPopup(anchor, items, selectedId, onSelect)
         row:SetPoint("TOPRIGHT", popupMenu, "TOPRIGHT", -4, -4 - (i - 1) * rowHeight)
 
         local isSelected = (item.id == selectedId)
-        row.label:SetText((isSelected and "|cffFFD100* " or "  ") .. item.name .. (isSelected and "|r" or ""))
+        row.label:SetText((isSelected and selHex or "  ") .. item.name .. (isSelected and "|r" or ""))
         row:SetScript("OnClick", function()
             popupMenu:Hide()
             onSelect(item.id)
@@ -117,6 +146,7 @@ local function ShowSoundPopup(anchor, items, selectedId, onSelect)
         row:Show()
     end
 
+    ApplyPopupTheme()
     popupMenu:SetSize(width, maxVisible * rowHeight + 8)
     popupMenu:ClearAllPoints()
     popupMenu:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -2)
@@ -135,6 +165,7 @@ local function CreateSectionHeader(parent, text, y)
     line:SetHeight(1)
     line:SetColorTexture(1, 1, 1, 0.18)
 
+    sectionHeaders[#sectionHeaders + 1] = { header = header, line = line }
     return y - 24
 end
 
@@ -279,7 +310,7 @@ local function UpdateContentHeight()
     if not content then return end
     local poolH = poolContainer and poolContainer:GetHeight() or 120
     local customH = customContainer and customContainer:GetHeight() or 24
-    content:SetHeight(725 + poolH + customH)
+    content:SetHeight(800 + poolH + customH)
 end
 
 local function RebuildCustomSoundList()
@@ -368,11 +399,29 @@ function Options:RefreshSummary()
     ))
 end
 
+local function ApplyOptionsColorScheme()
+    local scheme = ns.GetColorScheme and ns:GetColorScheme() or "classic"
+    for _, entry in ipairs(sectionHeaders) do
+        if scheme == "velvet_rose" then
+            entry.header:SetTextColor(0.949, 0.655, 0.765)
+            entry.line:SetColorTexture(0.949, 0.655, 0.765, 0.34)
+        elseif scheme == "vivid_rose" then
+            entry.header:SetTextColor(1.0, 0.541, 0.780)
+            entry.line:SetColorTexture(1.0, 0.502, 0.749, 0.45)
+        else
+            entry.header:SetTextColor(1, 0.82, 0)
+            entry.line:SetColorTexture(1, 1, 1, 0.18)
+        end
+    end
+    ApplyPopupTheme()
+end
+
 function Options:Refresh()
     if not ScoopifyDB or not panel then return end
     for _, fn in ipairs(refreshCallbacks) do
         fn()
     end
+    ApplyOptionsColorScheme()
     RebuildPoolCheckboxes()
     RebuildCustomSoundList()
     UpdateContentHeight()
@@ -518,6 +567,14 @@ function Options:Init()
     end)
     y = y - 34
 
+    -- Color Scheme selector
+    y = CreateRadioRow(content, L.OPT_COLOR_SCHEME, y, {
+        { text = L.SCHEME_CLASSIC, value = "classic" },
+        { text = L.SCHEME_VELVET_ROSE, value = "velvet_rose" },
+        { text = L.SCHEME_VIVID_ROSE, value = "vivid_rose" },
+    }, function() return ns:GetColorScheme() end, function(v) ScoopifyDB.colorScheme = v end)
+    y = y - 6
+
     -- Window element visibility toggles (individually configurable)
     local displayLabel = content:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
     displayLabel:SetPoint("TOPLEFT", 16, y)
@@ -543,16 +600,23 @@ function Options:Init()
         function(v) ScoopifyDB.showRecords = v end
     )
     CreateCheckbox(content, L.OPT_SHOW_CHAR_TOTAL, 185, y,
-        function() return ScoopifyDB.showCharTotal ~= false end,
+        function() return ScoopifyDB.showCharTotal == true end,
         function(v) ScoopifyDB.showCharTotal = v end
     )
     CreateCheckbox(content, L.OPT_SHOW_ACC_TOTAL, 355, y,
-        function() return ScoopifyDB.showAccountTotal ~= false end,
+        function() return ScoopifyDB.showAccountTotal == true end,
         function(v) ScoopifyDB.showAccountTotal = v end
+    )
+    y = y - 24
+
+    CreateCheckbox(content, L.OPT_AUTO_HIDE_MENU, 16, y,
+        function() return ScoopifyDB.autoHideMenu ~= false end,
+        function(v) ScoopifyDB.autoHideMenu = v end
     )
     y = y - 30
 
     y = CreateRadioRow(content, L.OPT_GROUP_FILTER, y, {
+        { text = L.GROUP_SMART, value = "smart" },
         { text = L.GROUP_AGGRO, value = "aggro" },
         { text = L.GROUP_ALWAYS, value = "always" },
     }, function() return ScoopifyDB.groupFilter end, function(v) ScoopifyDB.groupFilter = v end)

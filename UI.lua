@@ -5,10 +5,169 @@ local UI = {}
 ns.UI = UI
 
 local ICON_PATH = "Interface\\AddOns\\" .. addonName .. "\\Media\\Icon"
-local MIN_WIDTH, MAX_WIDTH, DEFAULT_WIDTH = 164, 420, 224
+local ICON_ROSE_PATH = "Interface\\AddOns\\" .. addonName .. "\\Media\\IconRose"
+local MIN_WIDTH, MAX_WIDTH, DEFAULT_WIDTH = 164, 420, 248
 local PAD = 8
-local TITLE_HEIGHT = 20
+local MENU_HEIGHT = 24
+local COMPACT_HEIGHT = 28
 local FOOTER_HEIGHT = 18
+local HOVER_HIDE_DELAY = 0.08
+
+local COLOR_SCHEMES = {
+    classic = {
+        icon = ICON_PATH,
+        iconTint = { 1, 1, 1 },
+        bg = { 0.03, 0.03, 0.03, 0.88 },
+        menuBg = { 0.03, 0.03, 0.03, 0.94 },
+        border = { 1, 1, 1, 1 },
+        sheen = nil,
+        menuSheen = nil,
+        topLine = nil,
+        menuLine = { 1, 0.82, 0, 0.25 },
+        footerLine = { 1, 0.82, 0, 0.18 },
+        titleColor = { 1, 0.82, 0 },
+        pausedTagHex = "|cff999999",
+        btnTint = { 1, 1, 1 },
+        totalHex = "|cffffd100",
+        dmgHex = "|cffffa64d",
+        healHex = "|cff4ce68a",
+        valueHex = "|cffffffff",
+        mutedColor = { 0.5, 0.5, 0.5 },
+        accHex = "|cffffd100",
+        flashRecord = { 1, 0.82, 0.1, 0.28 },
+        flashHeal = { 0.2, 0.9, 0.45, 0.22 },
+        flashDamage = nil,
+        ttHeader = nil,
+        ttCurrent = { 0.3, 1, 0.5 },
+        ttCharTotal = { 1, 0.82, 0 },
+        ttDmgRec = { 1, 0.78, 0.45 },
+        ttHealRec = { 0.35, 0.95, 0.55 },
+        ttAccount = { 0.2, 0.85, 1 },
+        ttAccRec = { 1, 0.82, 0 },
+        ttSection = { 1, 0.82, 0 },
+        ttBtn = { 1, 0.82, 0 },
+    },
+    velvet_rose = {
+        icon = ICON_ROSE_PATH,
+        iconTint = { 0.94, 0.84, 0.88 },
+        bg = { 0.149, 0.075, 0.118, 0.92 },
+        menuBg = { 0.122, 0.055, 0.094, 0.96 },
+        border = { 0.902, 0.600, 0.710, 0.95 },
+        sheen = { 0.969, 0.776, 0.851, 0.14 },
+        menuSheen = { 0.969, 0.776, 0.851, 0.09 },
+        topLine = { 0.969, 0.776, 0.851, 0.24 },
+        menuLine = { 0.949, 0.655, 0.765, 0.48 },
+        footerLine = { 0.949, 0.655, 0.765, 0.34 },
+        titleColor = { 0.969, 0.776, 0.851 },
+        pausedTagHex = "|cff9c7486",
+        btnTint = { 0.949, 0.722, 0.808 },
+        totalHex = "|cffF5C2D1",
+        dmgHex = "|cffF47CA8",
+        healHex = "|cff9EE6C8",
+        valueHex = "|cffFFF5F8",
+        mutedColor = { 0.788, 0.600, 0.678 },
+        accHex = "|cffF7C6D9",
+        flashRecord = { 0.980, 0.831, 0.722, 0.34 },
+        flashHeal = { 0.620, 0.902, 0.784, 0.24 },
+        flashDamage = { 0.949, 0.475, 0.659, 0.26 },
+        ttHeader = { 0.957, 0.604, 0.757 },
+        ttCurrent = { 0.969, 0.722, 0.816 },
+        ttCharTotal = { 0.961, 0.761, 0.820 },
+        ttDmgRec = { 0.957, 0.486, 0.659 },
+        ttHealRec = { 0.620, 0.902, 0.784 },
+        ttAccount = { 0.961, 0.816, 0.722 },
+        ttAccRec = { 0.969, 0.776, 0.851 },
+        ttSection = { 0.949, 0.655, 0.765 },
+        ttBtn = { 0.969, 0.776, 0.851 },
+    },
+    vivid_rose = {
+        icon = ICON_ROSE_PATH,
+        iconTint = { 1, 1, 1 },
+        bg = { 0.361, 0.082, 0.239, 0.92 },
+        menuBg = { 0.282, 0.055, 0.184, 0.96 },
+        border = { 1.0, 0.361, 0.659, 0.98 },
+        sheen = { 1.0, 0.541, 0.769, 0.26 },
+        menuSheen = { 1.0, 0.541, 0.769, 0.16 },
+        topLine = { 1.0, 0.761, 0.878, 0.38 },
+        menuLine = { 1.0, 0.502, 0.749, 0.68 },
+        footerLine = { 1.0, 0.549, 0.776, 0.48 },
+        titleColor = { 1.0, 0.839, 0.925 },
+        pausedTagHex = "|cffc98aa8",
+        btnTint = { 1.0, 0.702, 0.855 },
+        totalHex = "|cffFFE2B8",
+        dmgHex = "|cffFF77BD",
+        healHex = "|cff72F5C8",
+        valueHex = "|cffffffff",
+        mutedColor = { 0.949, 0.659, 0.808 },
+        accHex = "|cffFFE2B8",
+        flashRecord = { 1.0, 0.824, 0.588, 0.38 },
+        flashHeal = { 0.392, 0.961, 0.765, 0.30 },
+        flashDamage = { 1.0, 0.302, 0.651, 0.34 },
+        ttHeader = { 1.0, 0.467, 0.741 },
+        ttCurrent = { 1.0, 0.682, 0.847 },
+        ttCharTotal = { 1.0, 0.886, 0.722 },
+        ttDmgRec = { 1.0, 0.467, 0.741 },
+        ttHealRec = { 0.447, 0.961, 0.784 },
+        ttAccount = { 1.0, 0.886, 0.722 },
+        ttAccRec = { 1.0, 0.886, 0.722 },
+        ttSection = { 1.0, 0.541, 0.780 },
+        ttBtn = { 1.0, 0.839, 0.925 },
+    },
+}
+
+local function GetScheme()
+    local key = ns.GetColorScheme and ns:GetColorScheme() or "classic"
+    return COLOR_SCHEMES[key] or COLOR_SCHEMES.classic
+end
+
+local function SetBackdropTint(target, bg, border)
+    if target.SetBackdropColor then
+        target:SetBackdropColor(bg[1], bg[2], bg[3], bg[4])
+    elseif target.NineSlice and target.NineSlice.SetCenterColor then
+        target.NineSlice:SetCenterColor(bg[1], bg[2], bg[3], bg[4])
+    end
+    if border then
+        if target.SetBackdropBorderColor then
+            target:SetBackdropBorderColor(border[1], border[2], border[3], border[4])
+        elseif target.NineSlice and target.NineSlice.SetBorderColor then
+            target.NineSlice:SetBorderColor(border[1], border[2], border[3], border[4])
+        end
+    end
+end
+
+local function ApplyVerticalFade(tex, color)
+    if not color then
+        tex:Hide()
+        return
+    end
+    local r, g, b, topAlpha = color[1], color[2], color[3], color[4]
+    tex:SetColorTexture(1, 1, 1, 1)
+    local createColor = _G and _G.CreateColor
+    if tex.SetGradient and type(createColor) == "function" then
+        local ok = pcall(tex.SetGradient, tex, "VERTICAL", createColor(r, g, b, 0), createColor(r, g, b, topAlpha))
+        if ok then
+            tex:Show()
+            return
+        end
+    end
+    if tex.SetGradientAlpha then
+        local ok = pcall(tex.SetGradientAlpha, tex, "VERTICAL", r, g, b, 0, r, g, b, topAlpha)
+        if ok then
+            tex:Show()
+            return
+        end
+    end
+    tex:SetColorTexture(r, g, b, topAlpha * 0.65)
+    tex:Show()
+end
+
+local function TintButtonTexture(btn, tint)
+    if not btn or not btn.GetNormalTexture then return end
+    local tex = btn:GetNormalTexture()
+    if tex and tex.SetVertexColor then
+        tex:SetVertexColor(tint[1], tint[2], tint[3], 1)
+    end
+end
 
 local TEXTURE = {
     play = "Interface\\Buttons\\UI-SpellbookIcon-NextPage-Up",
@@ -24,69 +183,127 @@ local function Clamp(v, lo, hi)
     return v
 end
 
--- GoldPerHour-style native WoW tooltip window frame
+local function ApplyTooltipBackdrop(target, bgAlpha)
+    local modernBorder = TooltipBackdropTemplateMixin ~= nil
+    if not modernBorder and target.SetBackdrop then
+        target:SetBackdrop({
+            bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
+            edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+            edgeSize = 12,
+            insets = { left = 3, right = 3, top = 3, bottom = 3 },
+        })
+    end
+    if target.SetBackdropColor then
+        target:SetBackdropColor(0.03, 0.03, 0.03, bgAlpha)
+    end
+end
+
+-- GoldPerHour-style native WoW tooltip window frame (compact 1-line bar by default)
 local modernBorder = TooltipBackdropTemplateMixin ~= nil
-local frame = CreateFrame("Frame", "ScoopifyCounterFrame", UIParent,
-    modernBorder and "TooltipBackdropTemplate" or "BackdropTemplate")
-frame:SetSize(DEFAULT_WIDTH, 82)
+local frameTemplate = modernBorder and "TooltipBackdropTemplate" or "BackdropTemplate"
+
+local frame = CreateFrame("Frame", "ScoopifyCounterFrame", UIParent, frameTemplate)
+frame:SetSize(DEFAULT_WIDTH, COMPACT_HEIGHT)
 frame:SetPoint("CENTER", 0, 150)
 frame:SetClampedToScreen(true)
 frame:SetMovable(true)
 frame:SetResizable(true)
 if frame.SetResizeBounds then
-    frame:SetResizeBounds(MIN_WIDTH, 28, MAX_WIDTH, 200)
+    frame:SetResizeBounds(MIN_WIDTH, COMPACT_HEIGHT, MAX_WIDTH, 200)
 elseif frame.SetMinResize and frame.SetMaxResize then
-    frame:SetMinResize(MIN_WIDTH, 28)
+    frame:SetMinResize(MIN_WIDTH, COMPACT_HEIGHT)
     frame:SetMaxResize(MAX_WIDTH, 200)
 end
 frame:EnableMouse(true)
 frame:RegisterForDrag("LeftButton")
+ApplyTooltipBackdrop(frame, 0.88)
 
-if not modernBorder and frame.SetBackdrop then
-    frame:SetBackdrop({
-        bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
-        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-        edgeSize = 12,
-        insets = { left = 3, right = 3, top = 3, bottom = 3 },
-    })
+-- Subtle satin top sheen & inner hairline (shown for Velvet Rose scheme)
+local frameSheen = frame:CreateTexture(nil, "ARTWORK", nil, -2)
+frameSheen:SetPoint("TOPLEFT", frame, "TOPLEFT", 3, -3)
+frameSheen:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -3, -3)
+frameSheen:SetHeight(16)
+frameSheen:Hide()
+
+local frameTopLine = frame:CreateTexture(nil, "ARTWORK", nil, -1)
+frameTopLine:SetPoint("TOPLEFT", frame, "TOPLEFT", 4, -3)
+frameTopLine:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -4, -3)
+frameTopLine:SetHeight(1)
+frameTopLine:Hide()
+
+-- Auto-hiding hover menu bar attached flush above (or below near screen top) the main bar
+local menuBar = CreateFrame("Frame", "ScoopifyMenuBar", frame, frameTemplate)
+menuBar:SetHeight(MENU_HEIGHT)
+menuBar:SetClampedToScreen(true)
+menuBar:EnableMouse(true)
+menuBar:RegisterForDrag("LeftButton")
+menuBar:SetFrameLevel(frame:GetFrameLevel() + 2)
+ApplyTooltipBackdrop(menuBar, 0.94)
+menuBar:Hide()
+
+local menuSheen = menuBar:CreateTexture(nil, "ARTWORK", nil, -2)
+menuSheen:SetPoint("TOPLEFT", menuBar, "TOPLEFT", 3, -3)
+menuSheen:SetPoint("TOPRIGHT", menuBar, "TOPRIGHT", -3, -3)
+menuSheen:SetHeight(12)
+menuSheen:Hide()
+
+local menuLine = menuBar:CreateTexture(nil, "ARTWORK", nil, -1)
+menuLine:SetHeight(1)
+menuLine:SetColorTexture(1, 0.82, 0, 0.25)
+
+local isResizing = false
+local isDragging = false
+local isHovered = false
+local hoverToken = 0
+local flashToken = 0
+
+local HandleHoverEnter
+local HandleHoverLeave
+
+local function IsMenuBelow()
+    if frame.GetTop and UIParent and UIParent.GetTop then
+        local top = frame:GetTop()
+        local screenTop = UIParent:GetTop()
+        if top and screenTop and (screenTop - top) < (MENU_HEIGHT + 4) then
+            return true
+        end
+    end
+    return false
 end
-if frame.SetBackdropColor then
-    frame:SetBackdropColor(0.03, 0.03, 0.03, 0.88)
+
+local function PositionMenuBar()
+    menuBar:ClearAllPoints()
+    menuLine:ClearAllPoints()
+    if IsMenuBelow() then
+        menuBar:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 0, 2)
+        menuBar:SetPoint("TOPRIGHT", frame, "BOTTOMRIGHT", 0, 2)
+        menuLine:SetPoint("TOPLEFT", menuBar, "TOPLEFT", 3, -2)
+        menuLine:SetPoint("TOPRIGHT", menuBar, "TOPRIGHT", -3, -2)
+    else
+        menuBar:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", 0, -2)
+        menuBar:SetPoint("BOTTOMRIGHT", frame, "TOPRIGHT", 0, -2)
+        menuLine:SetPoint("BOTTOMLEFT", menuBar, "BOTTOMLEFT", 3, 2)
+        menuLine:SetPoint("BOTTOMRIGHT", menuBar, "BOTTOMRIGHT", -3, 2)
+    end
 end
-
--- Title bar (exact GoldPerHour proportions and warm golden hairline)
-local titleBar = frame:CreateTexture(nil, "ARTWORK", nil, -2)
-titleBar:SetPoint("TOPLEFT", 3, -3)
-titleBar:SetPoint("TOPRIGHT", -3, -3)
-titleBar:SetHeight(TITLE_HEIGHT)
-titleBar:SetColorTexture(0, 0, 0, 0.45)
-
-local titleLine = frame:CreateTexture(nil, "ARTWORK", nil, -1)
-titleLine:SetPoint("TOPLEFT", titleBar, "BOTTOMLEFT")
-titleLine:SetPoint("TOPRIGHT", titleBar, "BOTTOMRIGHT")
-titleLine:SetHeight(1)
-titleLine:SetColorTexture(1, 0.82, 0, 0.25)
-
-local titleIcon = frame:CreateTexture(nil, "OVERLAY")
-titleIcon:SetSize(14, 14)
-titleIcon:SetPoint("LEFT", titleBar, "LEFT", 4, 0)
-titleIcon:SetTexture(ICON_PATH)
-titleIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 
 local function AttachButtonTooltip(btn, text)
     btn:SetScript("OnEnter", function(self)
+        HandleHoverEnter()
         if not GameTooltip then return end
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText(text, 1, 0.82, 0, 1, true)
+        local scheme = GetScheme()
+        GameTooltip:SetOwner(self, IsMenuBelow() and "ANCHOR_BOTTOM" or "ANCHOR_TOP")
+        GameTooltip:SetText(text, scheme.ttBtn[1], scheme.ttBtn[2], scheme.ttBtn[3], 1, true)
         GameTooltip:Show()
     end)
     btn:SetScript("OnLeave", function()
         if GameTooltip then GameTooltip:Hide() end
+        HandleHoverLeave()
     end)
 end
 
-local function IconButton(texture)
-    local button = CreateFrame("Button", nil, frame)
+local function IconButton(parent, texture)
+    local button = CreateFrame("Button", nil, parent)
     button:SetSize(18, 18)
     button:SetNormalTexture(texture)
     button:SetDisabledTexture(texture)
@@ -99,15 +316,15 @@ local function IconButton(texture)
         if disabled.SetDesaturated then disabled:SetDesaturated(true) end
         disabled:SetAlpha(0.35)
     end
-    button:SetFrameLevel(frame:GetFrameLevel() + 2)
+    button:SetFrameLevel(parent:GetFrameLevel() + 2)
     return button
 end
 
--- Right-side controls matching GoldPerHour: [Settings] [Pause/Play] [Reset] [Close]
-local closeButton = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
+-- Right-side controls in menu bar: [Settings] [Pause/Play] [Reset] [Close]
+local closeButton = CreateFrame("Button", nil, menuBar, "UIPanelCloseButton")
 closeButton:SetSize(18, 18)
-closeButton:SetPoint("RIGHT", titleBar, "RIGHT", -1, 0)
-closeButton:SetFrameLevel(frame:GetFrameLevel() + 2)
+closeButton:SetPoint("RIGHT", menuBar, "RIGHT", -3, 0)
+closeButton:SetFrameLevel(menuBar:GetFrameLevel() + 2)
 AttachButtonTooltip(closeButton, L.BTN_TT_CLOSE)
 closeButton:SetScript("OnClick", function()
     if not ScoopifyDB then return end
@@ -116,14 +333,14 @@ closeButton:SetScript("OnClick", function()
     ns:NotifyVisuals()
 end)
 
-local resetButton = IconButton(TEXTURE.reset)
+local resetButton = IconButton(menuBar, TEXTURE.reset)
 resetButton:SetPoint("RIGHT", closeButton, "LEFT", -1, 0)
 AttachButtonTooltip(resetButton, L.BTN_TT_RESET)
 resetButton:SetScript("OnClick", function()
     ns:ResetCurrent()
 end)
 
-local toggleButton = IconButton(TEXTURE.pause)
+local toggleButton = IconButton(menuBar, TEXTURE.pause)
 toggleButton:SetPoint("RIGHT", resetButton, "LEFT", 0, 0)
 AttachButtonTooltip(toggleButton, L.BTN_TT_TOGGLE)
 toggleButton:SetScript("OnClick", function()
@@ -133,7 +350,7 @@ toggleButton:SetScript("OnClick", function()
     ns:NotifyVisuals()
 end)
 
-local settingsButton = IconButton(TEXTURE.settings)
+local settingsButton = IconButton(menuBar, TEXTURE.settings)
 settingsButton:SetSize(15, 15)
 settingsButton:SetPoint("RIGHT", toggleButton, "LEFT", -2, 0)
 AttachButtonTooltip(settingsButton, L.BTN_TT_SETTINGS)
@@ -143,44 +360,43 @@ settingsButton:SetScript("OnClick", function()
     end
 end)
 
-local titleText = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-titleText:SetPoint("LEFT", titleIcon, "RIGHT", 4, 0)
+local titleText = menuBar:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+titleText:SetPoint("LEFT", menuBar, "LEFT", PAD, 0)
 titleText:SetPoint("RIGHT", settingsButton, "LEFT", -4, 0)
 titleText:SetJustifyH("LEFT")
 if titleText.SetWordWrap then titleText:SetWordWrap(false) end
 titleText:SetText(L.ADDON_TITLE)
 
--- Subtle additive crit flash overlay inside the frame
+-- Subtle additive crit flash overlay inside the main bar
 local flashOverlay = frame:CreateTexture(nil, "ARTWORK", nil, 3)
-flashOverlay:SetPoint("TOPLEFT", titleLine, "BOTTOMLEFT", 0, 0)
+flashOverlay:SetPoint("TOPLEFT", frame, "TOPLEFT", 3, -3)
 flashOverlay:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -3, 3)
 flashOverlay:SetColorTexture(1, 0.82, 0, 0)
 flashOverlay:SetBlendMode("ADD")
 flashOverlay:Hide()
 
--- Section 1: Big Current Counter headline (GoldPerHour style)
-local bigCountText = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
-bigCountText:SetJustifyH("LEFT")
+-- Compact Row 1: [Icon] Total: X   DMG: Y   HEAL: Z (all on a single line)
+local statusIcon = frame:CreateTexture(nil, "OVERLAY")
+statusIcon:SetSize(14, 14)
+statusIcon:SetPoint("TOPLEFT", frame, "TOPLEFT", PAD, -7)
+statusIcon:SetTexture(ICON_PATH)
+statusIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 
-local bigCountLabel = frame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-bigCountLabel:SetPoint("BOTTOMLEFT", bigCountText, "BOTTOMRIGHT", 5, 1)
-bigCountLabel:SetText(L.HUD_CURRENT_LABEL)
+local totalText = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+totalText:SetJustifyH("LEFT")
+if totalText.SetWordWrap then totalText:SetWordWrap(false) end
 
-local pausedSubtext = frame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-pausedSubtext:SetJustifyH("RIGHT")
-pausedSubtext:SetText(L.HUD_PAUSED_HINT)
-pausedSubtext:Hide()
-
--- Section 2: Clean DMG / HEAL text line (no bars)
 local dmgText = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 dmgText:SetJustifyH("LEFT")
+if dmgText.SetWordWrap then dmgText:SetWordWrap(false) end
 dmgText:Hide()
 
 local healText = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-healText:SetJustifyH("RIGHT")
+healText:SetJustifyH("LEFT")
+if healText.SetWordWrap then healText:SetWordWrap(false) end
 healText:Hide()
 
--- Section 3: Optional Crit Records row
+-- Optional Row 2: Crit Records (off by default, shown in tooltip)
 local recordsLeft = frame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 recordsLeft:SetJustifyH("LEFT")
 recordsLeft:Hide()
@@ -189,20 +405,23 @@ local recordsRight = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSm
 recordsRight:SetJustifyH("RIGHT")
 recordsRight:Hide()
 
--- Section 4: GoldPerHour-style footer strip with thin gold separator
+-- Optional Footer strip: Char / Account totals (off by default, shown in tooltip)
 local footerLine = frame:CreateTexture(nil, "ARTWORK")
 footerLine:SetHeight(1)
 footerLine:SetColorTexture(1, 0.82, 0, 0.18)
+footerLine:Hide()
 
 local footerLeft = frame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 footerLeft:SetPoint("BOTTOMLEFT", PAD, 5)
 footerLeft:SetJustifyH("LEFT")
+footerLeft:Hide()
 
 local footerRight = frame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 footerRight:SetPoint("BOTTOMRIGHT", -PAD, 5)
 footerRight:SetJustifyH("RIGHT")
+footerRight:Hide()
 
--- Subtle bottom-right horizontal resize grip (hidden when locked)
+-- Subtle bottom-right horizontal resize grip (hidden when locked or auto-hidden idle)
 local resizeButton = CreateFrame("Button", nil, frame)
 resizeButton:SetSize(12, 12)
 resizeButton:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -2, 2)
@@ -211,13 +430,73 @@ resizeButton:SetAlpha(0.45)
 resizeButton:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
 resizeButton:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
 resizeButton:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+resizeButton:Hide()
 
-local isResizing = false
-local flashToken = 0
+local function IsPointerOverHUD()
+    if isResizing or isDragging then return true end
+    if frame.IsMouseOver and frame:IsMouseOver() then return true end
+    if menuBar:IsShown() and menuBar.IsMouseOver and menuBar:IsMouseOver() then return true end
+    if settingsButton.IsMouseOver and settingsButton:IsMouseOver() then return true end
+    if toggleButton.IsMouseOver and toggleButton:IsMouseOver() then return true end
+    if resetButton.IsMouseOver and resetButton:IsMouseOver() then return true end
+    if closeButton.IsMouseOver and closeButton:IsMouseOver() then return true end
+    if resizeButton:IsShown() and resizeButton.IsMouseOver and resizeButton:IsMouseOver() then return true end
+    return false
+end
 
-resizeButton:SetScript("OnEnter", function(self) self:SetAlpha(1) end)
+local function UpdateMenuVisibility()
+    if not ScoopifyDB or not frame:IsShown() then
+        menuBar:Hide()
+        resizeButton:Hide()
+        return
+    end
+
+    local autoHide = ScoopifyDB.autoHideMenu ~= false
+    local showMenu = (not autoHide) or isHovered or isResizing or isDragging
+    if showMenu then
+        PositionMenuBar()
+        menuBar:Show()
+    else
+        menuBar:Hide()
+    end
+
+    local showResize = (not ScoopifyDB.lockUI) and ((not autoHide) or isHovered or isResizing)
+    if showResize then
+        resizeButton:Show()
+    else
+        resizeButton:Hide()
+    end
+end
+
+HandleHoverEnter = function()
+    hoverToken = hoverToken + 1
+    isHovered = true
+    UpdateMenuVisibility()
+end
+
+HandleHoverLeave = function()
+    hoverToken = hoverToken + 1
+    local myToken = hoverToken
+    local function CheckOut()
+        if myToken ~= hoverToken then return end
+        if IsPointerOverHUD() then return end
+        isHovered = false
+        UpdateMenuVisibility()
+    end
+    if C_Timer and C_Timer.After then
+        C_Timer.After(HOVER_HIDE_DELAY, CheckOut)
+    else
+        CheckOut()
+    end
+end
+
+resizeButton:SetScript("OnEnter", function(self)
+    HandleHoverEnter()
+    self:SetAlpha(1)
+end)
 resizeButton:SetScript("OnLeave", function(self)
     if not isResizing then self:SetAlpha(0.45) end
+    HandleHoverLeave()
 end)
 resizeButton:SetScript("OnMouseDown", function(_, button)
     if button ~= "LeftButton" then return end
@@ -238,6 +517,7 @@ resizeButton:SetScript("OnMouseUp", function()
         ScoopifyDB.uiWidth = math.floor(Clamp(frame:GetWidth() or DEFAULT_WIDTH, MIN_WIDTH, MAX_WIDTH) + 0.5)
     end
     UI:Layout()
+    HandleHoverLeave()
 end)
 
 local function GetClassColorHex(classFile)
@@ -264,9 +544,51 @@ function UI:ApplyPosition()
     frame:SetWidth(w)
 end
 
+function UI:ApplyColorScheme()
+    local scheme = GetScheme()
+    SetBackdropTint(frame, scheme.bg, scheme.border)
+    SetBackdropTint(menuBar, scheme.menuBg, scheme.border)
+
+    ApplyVerticalFade(frameSheen, scheme.sheen)
+    ApplyVerticalFade(menuSheen, scheme.menuSheen)
+    if scheme.topLine then
+        frameTopLine:SetColorTexture(scheme.topLine[1], scheme.topLine[2], scheme.topLine[3], scheme.topLine[4])
+        frameTopLine:Show()
+    else
+        frameTopLine:Hide()
+    end
+
+    menuLine:SetColorTexture(scheme.menuLine[1], scheme.menuLine[2], scheme.menuLine[3], scheme.menuLine[4])
+    footerLine:SetColorTexture(scheme.footerLine[1], scheme.footerLine[2], scheme.footerLine[3], scheme.footerLine[4])
+
+    if titleText.SetTextColor then
+        titleText:SetTextColor(scheme.titleColor[1], scheme.titleColor[2], scheme.titleColor[3])
+    end
+    if recordsLeft.SetTextColor then
+        recordsLeft:SetTextColor(scheme.mutedColor[1], scheme.mutedColor[2], scheme.mutedColor[3])
+    end
+    if footerLeft.SetTextColor then
+        footerLeft:SetTextColor(scheme.mutedColor[1], scheme.mutedColor[2], scheme.mutedColor[3])
+    end
+    if footerRight.SetTextColor then
+        footerRight:SetTextColor(scheme.mutedColor[1], scheme.mutedColor[2], scheme.mutedColor[3])
+    end
+
+    statusIcon:SetTexture(scheme.icon)
+    if statusIcon.SetVertexColor and scheme.iconTint then
+        statusIcon:SetVertexColor(scheme.iconTint[1], scheme.iconTint[2], scheme.iconTint[3], 1)
+    end
+    TintButtonTexture(settingsButton, scheme.btnTint)
+    TintButtonTexture(toggleButton, scheme.btnTint)
+    TintButtonTexture(resetButton, scheme.btnTint)
+    TintButtonTexture(closeButton, scheme.btnTint)
+    TintButtonTexture(resizeButton, scheme.btnTint)
+end
+
 function UI:Layout()
     if not ScoopifyDB or not frame:IsShown() then return end
 
+    local scheme = GetScheme()
     local charData = ns:GetCharData()
     local currentCount = charData.currentScoops or 0
     local curDmg = charData.currentDamageScoops or 0
@@ -275,95 +597,105 @@ function UI:Layout()
     local accTotal = ScoopifyDB.totalScoops or 0
 
     local w = Clamp(frame:GetWidth() or DEFAULT_WIDTH, MIN_WIDTH, MAX_WIDTH)
-    local narrow = w < 190
+    local active = ScoopifyDB.active ~= false
 
-    -- Title icon & toggle button state (matching GoldPerHour active/paused feedback)
-    if titleIcon.SetDesaturated then
-        titleIcon:SetDesaturated(not ScoopifyDB.active)
+    -- Active / paused visual feedback on icon, title, and controls
+    if statusIcon.SetDesaturated then
+        statusIcon:SetDesaturated(not active)
     end
-    titleIcon:SetAlpha(ScoopifyDB.active and 1 or 0.5)
-    toggleButton:SetNormalTexture(ScoopifyDB.active and TEXTURE.pause or TEXTURE.play)
+    statusIcon:SetAlpha(active and 1 or 0.45)
+    toggleButton:SetNormalTexture(active and TEXTURE.pause or TEXTURE.play)
+    self:ApplyColorScheme()
+
+    if active then
+        titleText:SetText(L.ADDON_TITLE)
+    else
+        titleText:SetText(L.ADDON_TITLE .. " " .. scheme.pausedTagHex .. L.HUD_PAUSED_TAG .. "|r")
+    end
 
     if resetButton.SetEnabled then
         resetButton:SetEnabled(currentCount > 0)
-    end
-
-    if ScoopifyDB.lockUI then
-        resizeButton:Hide()
-    else
-        resizeButton:Show()
     end
 
     local showCurrent = ScoopifyDB.showCurrent ~= false
     local showDmg = (ScoopifyDB.showDamage ~= false) and (ScoopifyDB.trackDamage ~= false)
     local showHeal = (ScoopifyDB.showHeal ~= false) and (ScoopifyDB.trackHeal ~= false)
     local showRecords = ScoopifyDB.showRecords == true
-    local showChar = ScoopifyDB.showCharTotal ~= false
-    local showAcc = ScoopifyDB.showAccountTotal ~= false
+    local showChar = ScoopifyDB.showCharTotal == true
+    local showAcc = ScoopifyDB.showAccountTotal == true
     local showFooter = showChar or showAcc
 
-    local hasBody = showCurrent or showDmg or showHeal or showRecords
-    if not hasBody then
-        titleText:SetText(L.ADDON_TITLE .. " |cffffffff" .. ns:FormatNumber(currentCount) .. "|r")
-    else
-        titleText:SetText(L.ADDON_TITLE)
-    end
+    -- 1) Single-line Total / DMG / HEAL bar
+    local statItems = {}
+    local statAlpha = active and 1 or 0.65
 
-    local y = TITLE_HEIGHT + 9
-
-    -- 1) Big Current Counter
     if showCurrent then
-        bigCountText:ClearAllPoints()
-        bigCountText:SetPoint("TOPLEFT", frame, "TOPLEFT", PAD, -y)
-        bigCountText:SetText(ns:FormatNumber(currentCount))
-        bigCountText:Show()
-        bigCountLabel:Show()
-        if not ScoopifyDB.active and not narrow then
-            pausedSubtext:ClearAllPoints()
-            pausedSubtext:SetPoint("RIGHT", frame, "TOPRIGHT", -PAD, -(y + 8))
-            pausedSubtext:Show()
-        else
-            pausedSubtext:Hide()
-        end
-        y = y + 20
+        totalText:SetText(scheme.totalHex .. L.HUD_TOTAL_LABEL .. ":|r " .. scheme.valueHex .. ns:FormatNumber(currentCount) .. "|r")
+        totalText:SetAlpha(statAlpha)
+        totalText:Show()
+        statItems[#statItems + 1] = totalText
+    elseif not showDmg and not showHeal then
+        totalText:SetText(scheme.totalHex .. L.ADDON_TITLE .. ":|r " .. scheme.valueHex .. ns:FormatNumber(currentCount) .. "|r")
+        totalText:SetAlpha(statAlpha)
+        totalText:Show()
+        statItems[#statItems + 1] = totalText
     else
-        bigCountText:Hide()
-        bigCountLabel:Hide()
-        pausedSubtext:Hide()
+        totalText:Hide()
     end
 
-    -- 2) Clean DMG / HEAL text line (no bars)
-    if showDmg or showHeal then
-        if showDmg then
-            dmgText:ClearAllPoints()
-            dmgText:SetPoint("TOPLEFT", frame, "TOPLEFT", PAD, -y)
-            dmgText:SetText("|cffffa64d" .. L.HUD_DAMAGE_LABEL .. ":|r |cffffffff" .. ns:FormatNumber(curDmg) .. "|r")
-            dmgText:Show()
-        else
-            dmgText:Hide()
-        end
-
-        if showHeal then
-            healText:ClearAllPoints()
-            if showDmg then
-                healText:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -PAD, -y)
-                healText:SetJustifyH("RIGHT")
-            else
-                healText:SetPoint("TOPLEFT", frame, "TOPLEFT", PAD, -y)
-                healText:SetJustifyH("LEFT")
-            end
-            healText:SetText("|cff4ce68a" .. L.HUD_HEAL_LABEL .. ":|r |cffffffff" .. ns:FormatNumber(curHeal) .. "|r")
-            healText:Show()
-        else
-            healText:Hide()
-        end
-        y = y + 16
+    if showDmg then
+        dmgText:SetText(scheme.dmgHex .. L.HUD_DAMAGE_LABEL .. ":|r " .. scheme.valueHex .. ns:FormatNumber(curDmg) .. "|r")
+        dmgText:SetAlpha(statAlpha)
+        dmgText:Show()
+        statItems[#statItems + 1] = dmgText
     else
         dmgText:Hide()
+    end
+
+    if showHeal then
+        healText:SetText(scheme.healHex .. L.HUD_HEAL_LABEL .. ":|r " .. scheme.valueHex .. ns:FormatNumber(curHeal) .. "|r")
+        healText:SetAlpha(statAlpha)
+        healText:Show()
+        statItems[#statItems + 1] = healText
+    else
         healText:Hide()
     end
 
-    -- 3) Optional Records row
+    local leftStart = PAD + 14 + 6
+    local rightPad = PAD + (ScoopifyDB.lockUI and 0 or 8)
+    local minGap = 10
+    local sumW = 0
+    for i = 1, #statItems do
+        local sw = statItems[i].GetStringWidth and statItems[i]:GetStringWidth() or 48
+        sumW = sumW + sw
+    end
+
+    local minNeeded = leftStart + sumW + math.max(0, #statItems - 1) * minGap + rightPad
+    if not isResizing and w < minNeeded then
+        w = Clamp(math.ceil(minNeeded), MIN_WIDTH, MAX_WIDTH)
+        frame:SetWidth(w)
+    end
+
+    local avail = math.max(0, w - leftStart - rightPad)
+    local gap = minGap
+    if #statItems > 1 then
+        gap = math.max(minGap, math.floor((avail - sumW) / (#statItems - 1)))
+    end
+
+    for i = 1, #statItems do
+        local fs = statItems[i]
+        fs:ClearAllPoints()
+        if i == 1 then
+            fs:SetPoint("LEFT", statusIcon, "RIGHT", 6, 0)
+        else
+            fs:SetPoint("LEFT", statItems[i - 1], "RIGHT", gap, 0)
+        end
+    end
+
+    local y = COMPACT_HEIGHT
+    local narrow = w < 190
+
+    -- 2) Optional Records row (off by default; always available in tooltip)
     if showRecords then
         recordsLeft:ClearAllPoints()
         recordsLeft:SetPoint("TOPLEFT", frame, "TOPLEFT", PAD, -y)
@@ -374,10 +706,10 @@ function UI:Layout()
         recordsRight:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -PAD, -y)
         local parts = {}
         if ScoopifyDB.trackDamage ~= false then
-            parts[#parts + 1] = "|cffffa64d" .. ns:FormatNumber(charData.record) .. "|r"
+            parts[#parts + 1] = scheme.dmgHex .. ns:FormatNumber(charData.record) .. "|r"
         end
         if ScoopifyDB.trackHeal ~= false then
-            parts[#parts + 1] = "|cff4ce68a" .. ns:FormatNumber(charData.recordHeal) .. "|r"
+            parts[#parts + 1] = scheme.healHex .. ns:FormatNumber(charData.recordHeal) .. "|r"
         end
         recordsRight:SetText(table.concat(parts, " / "))
         recordsRight:Show()
@@ -387,7 +719,7 @@ function UI:Layout()
         recordsRight:Hide()
     end
 
-    -- 4) Footer strip (exact GoldPerHour style)
+    -- 3) Optional Footer strip (off by default; always available in tooltip)
     if showFooter then
         local footerPadRight = PAD + (ScoopifyDB.lockUI and 0 or 8)
         footerLine:ClearAllPoints()
@@ -398,7 +730,7 @@ function UI:Layout()
         if showChar then
             footerLeft:ClearAllPoints()
             footerLeft:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", PAD, 5)
-            footerLeft:SetText(L.HUD_CHAR_LABEL .. ": |cffffffff" .. ns:FormatNumber(charTotal) .. "|r")
+            footerLeft:SetText(L.HUD_CHAR_LABEL .. ": " .. scheme.valueHex .. ns:FormatNumber(charTotal) .. "|r")
             footerLeft:Show()
         else
             footerLeft:Hide()
@@ -408,7 +740,7 @@ function UI:Layout()
             footerRight:ClearAllPoints()
             footerRight:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -footerPadRight, 5)
             local label = narrow and L.HUD_TOTAL_LABEL or L.HUD_ACCOUNT_LABEL
-            footerRight:SetText(label .. ": |cffffd100" .. ns:FormatNumber(accTotal) .. "|r")
+            footerRight:SetText(label .. ": " .. scheme.accHex .. ns:FormatNumber(accTotal) .. "|r")
             footerRight:Show()
         else
             footerRight:Hide()
@@ -419,11 +751,10 @@ function UI:Layout()
         footerLine:Hide()
         footerLeft:Hide()
         footerRight:Hide()
-        y = y + 4
     end
 
-    local targetH = (not hasBody and not showFooter) and (TITLE_HEIGHT + 6) or math.max(TITLE_HEIGHT + 8, y)
-    frame:SetHeight(targetH)
+    frame:SetHeight(math.max(COMPACT_HEIGHT, y))
+    UpdateMenuVisibility()
 end
 
 function UI:Update()
@@ -447,16 +778,30 @@ frame:SetScript("OnSizeChanged", function()
     end
 end)
 
+frame:SetScript("OnHide", function()
+    isHovered = false
+    isDragging = false
+    isResizing = false
+    menuBar:Hide()
+    resizeButton:Hide()
+end)
+
 function UI:Flash(isRecord, kind)
     if not frame:IsShown() then return end
     flashToken = flashToken + 1
     local myToken = flashToken
     local isHeal = (kind == "heal")
+    local scheme = GetScheme()
 
     if isRecord then
-        flashOverlay:SetColorTexture(1, 0.82, 0.1, 0.28)
+        local c = scheme.flashRecord
+        flashOverlay:SetColorTexture(c[1], c[2], c[3], c[4])
     elseif isHeal then
-        flashOverlay:SetColorTexture(0.2, 0.9, 0.45, 0.22)
+        local c = scheme.flashHeal
+        flashOverlay:SetColorTexture(c[1], c[2], c[3], c[4])
+    elseif scheme.flashDamage then
+        local c = scheme.flashDamage
+        flashOverlay:SetColorTexture(c[1], c[2], c[3], c[4])
     else
         local r, g, b = ns:HexToRGB(ScoopifyDB and ScoopifyDB.color)
         flashOverlay:SetColorTexture(r, g, b, 0.18)
@@ -471,23 +816,28 @@ function UI:Flash(isRecord, kind)
     end
 end
 
-frame:SetScript("OnDragStart", function(self)
+local function BeginDrag()
     if not ScoopifyDB or not ScoopifyDB.showUI or ScoopifyDB.lockUI then return end
-    self:StartMoving()
-end)
+    isDragging = true
+    if GameTooltip then GameTooltip:Hide() end
+    frame:StartMoving()
+end
 
-frame:SetScript("OnDragStop", function(self)
-    self:StopMovingOrSizing()
+local function EndDrag()
+    frame:StopMovingOrSizing()
     if ScoopifyDB then
-        local point, _, relativePoint, xOfs, yOfs = self:GetPoint()
+        local point, _, relativePoint, xOfs, yOfs = frame:GetPoint()
         ScoopifyDB.uiPoint = point
         ScoopifyDB.uiRelativePoint = relativePoint
         ScoopifyDB.uiX = xOfs
         ScoopifyDB.uiY = yOfs
     end
-end)
+    isDragging = false
+    PositionMenuBar()
+    HandleHoverLeave()
+end
 
-frame:SetScript("OnMouseUp", function(_, button)
+local function HandleRightClick(_, button)
     if button ~= "RightButton" then return end
     if IsControlKeyDown and IsControlKeyDown() then
         ns:ResetCurrent()
@@ -500,34 +850,71 @@ frame:SetScript("OnMouseUp", function(_, button)
     elseif ns.Options and ns.Options.Open then
         ns.Options:Open()
     end
+end
+
+frame:SetScript("OnDragStart", BeginDrag)
+frame:SetScript("OnDragStop", EndDrag)
+frame:SetScript("OnMouseUp", HandleRightClick)
+
+menuBar:SetScript("OnDragStart", BeginDrag)
+menuBar:SetScript("OnDragStop", EndDrag)
+menuBar:SetScript("OnMouseUp", HandleRightClick)
+menuBar:SetScript("OnEnter", function()
+    HandleHoverEnter()
+end)
+menuBar:SetScript("OnLeave", function()
+    HandleHoverLeave()
 end)
 
-frame:SetScript("OnEnter", function(self)
+local function ShowMainTooltip(owner)
     if not GameTooltip or not ScoopifyDB then return end
-    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+    local anchorOwner = owner
+    local anchor = "ANCHOR_BOTTOM"
+    if IsMenuBelow() then
+        anchor = "ANCHOR_TOP"
+    elseif frame.GetBottom and UIParent and UIParent.GetHeight then
+        local bottom = frame:GetBottom()
+        local screenH = UIParent:GetHeight()
+        if bottom and screenH and bottom < (screenH * 0.45) then
+            anchor = "ANCHOR_TOP"
+            if menuBar:IsShown() then
+                anchorOwner = menuBar
+            end
+        end
+    end
+    GameTooltip:SetOwner(anchorOwner, anchor)
     GameTooltip:ClearLines()
 
+    local scheme = GetScheme()
     local charData, currentKey = ns:GetCharData()
-    local r, g, b = ns:HexToRGB(ScoopifyDB.color)
+    local r, g, b
+    if scheme.ttHeader then
+        r, g, b = scheme.ttHeader[1], scheme.ttHeader[2], scheme.ttHeader[3]
+    else
+        r, g, b = ns:HexToRGB(ScoopifyDB.color)
+    end
     GameTooltip:AddLine(L.TT_HEADER, r, g, b)
+    if not ScoopifyDB.active then
+        GameTooltip:AddLine(L.HUD_PAUSED_HINT, 1, 0.55, 0.35)
+    end
     GameTooltip:AddLine(" ")
 
-    GameTooltip:AddDoubleLine(L.TT_CURRENT .. ":", ns:FormatNumber(charData.currentScoops), 1, 1, 1, 0.3, 1, 0.5)
+    GameTooltip:AddDoubleLine(L.TT_CURRENT .. ":", ns:FormatNumber(charData.currentScoops), 1, 1, 1, scheme.ttCurrent[1], scheme.ttCurrent[2], scheme.ttCurrent[3])
     GameTooltip:AddDoubleLine("  " .. L.HUD_DAMAGE_FULL .. " / " .. L.HUD_HEAL_FULL .. ":",
         string.format(L.TT_BREAKDOWN, ns:FormatNumber(charData.currentDamageScoops), ns:FormatNumber(charData.currentHealScoops)),
         0.75, 0.75, 0.75, 0.95, 0.95, 0.95)
     GameTooltip:AddDoubleLine(L.TT_SESSION .. ":", ns:FormatNumber(ns.sessionScoops), 0.8, 0.8, 0.8, 1, 1, 1)
     GameTooltip:AddLine(" ")
 
-    GameTooltip:AddDoubleLine(L.TT_THIS_CHAR .. " (" .. charData.name .. "):", ns:FormatNumber(charData.scoops), 1, 1, 1, 1, 0.82, 0)
+    GameTooltip:AddDoubleLine(L.TT_THIS_CHAR .. " (" .. charData.name .. "):", ns:FormatNumber(charData.scoops), 1, 1, 1, scheme.ttCharTotal[1], scheme.ttCharTotal[2], scheme.ttCharTotal[3])
     GameTooltip:AddDoubleLine("  " .. L.HUD_DAMAGE_FULL .. " / " .. L.HUD_HEAL_FULL .. ":",
         string.format(L.TT_BREAKDOWN, ns:FormatNumber(charData.damageScoops), ns:FormatNumber(charData.healScoops)),
         0.75, 0.75, 0.75, 0.95, 0.95, 0.95)
-    GameTooltip:AddDoubleLine(L.TT_CHAR_RECORD .. ":", ns:FormatNumber(charData.record), 0.8, 0.8, 0.8, 1, 0.78, 0.45)
-    GameTooltip:AddDoubleLine(L.TT_CHAR_HEAL_RECORD .. ":", ns:FormatNumber(charData.recordHeal), 0.8, 0.8, 0.8, 0.35, 0.95, 0.55)
+    GameTooltip:AddDoubleLine(L.TT_CHAR_RECORD .. ":", ns:FormatNumber(charData.record), 0.8, 0.8, 0.8, scheme.ttDmgRec[1], scheme.ttDmgRec[2], scheme.ttDmgRec[3])
+    GameTooltip:AddDoubleLine(L.TT_CHAR_HEAL_RECORD .. ":", ns:FormatNumber(charData.recordHeal), 0.8, 0.8, 0.8, scheme.ttHealRec[1], scheme.ttHealRec[2], scheme.ttHealRec[3])
 
     GameTooltip:AddLine(" ")
-    GameTooltip:AddDoubleLine(L.TT_ACCOUNT_TOTAL .. ":", ns:FormatNumber(ScoopifyDB.totalScoops), 1, 1, 1, 0.2, 0.85, 1)
+    GameTooltip:AddDoubleLine(L.TT_ACCOUNT_TOTAL .. ":", ns:FormatNumber(ScoopifyDB.totalScoops), 1, 1, 1, scheme.ttAccount[1], scheme.ttAccount[2], scheme.ttAccount[3])
     GameTooltip:AddDoubleLine("  " .. L.HUD_DAMAGE_FULL .. " / " .. L.HUD_HEAL_FULL .. ":",
         string.format(L.TT_BREAKDOWN, ns:FormatNumber(ScoopifyDB.totalDamageScoops), ns:FormatNumber(ScoopifyDB.totalHealScoops)),
         0.75, 0.75, 0.75, 0.95, 0.95, 0.95)
@@ -535,17 +922,17 @@ frame:SetScript("OnEnter", function(self)
     if ScoopifyDB.recordChar and ScoopifyDB.recordChar ~= "" then
         globalRecStr = globalRecStr .. " (" .. ScoopifyDB.recordChar .. ")"
     end
-    GameTooltip:AddDoubleLine(L.TT_ACCOUNT_RECORD .. ":", globalRecStr, 0.8, 0.8, 0.8, 1, 0.82, 0)
+    GameTooltip:AddDoubleLine(L.TT_ACCOUNT_RECORD .. ":", globalRecStr, 0.8, 0.8, 0.8, scheme.ttAccRec[1], scheme.ttAccRec[2], scheme.ttAccRec[3])
     local globalHealRecStr = ns:FormatNumber(ScoopifyDB.recordHeal)
     if ScoopifyDB.recordHealChar and ScoopifyDB.recordHealChar ~= "" then
         globalHealRecStr = globalHealRecStr .. " (" .. ScoopifyDB.recordHealChar .. ")"
     end
-    GameTooltip:AddDoubleLine(L.TT_ACCOUNT_HEAL_RECORD .. ":", globalHealRecStr, 0.8, 0.8, 0.8, 0.35, 0.95, 0.55)
+    GameTooltip:AddDoubleLine(L.TT_ACCOUNT_HEAL_RECORD .. ":", globalHealRecStr, 0.8, 0.8, 0.8, scheme.ttHealRec[1], scheme.ttHealRec[2], scheme.ttHealRec[3])
 
     local chars = ns:GetSortedCharacters()
     if #chars > 1 then
         GameTooltip:AddLine(" ")
-        GameTooltip:AddLine(L.TT_TOP_CHARS, 1, 0.82, 0)
+        GameTooltip:AddLine(L.TT_TOP_CHARS, scheme.ttSection[1], scheme.ttSection[2], scheme.ttSection[3])
         local maxShow = math.min(#chars, 8)
         for i = 1, maxShow do
             local c = chars[i]
@@ -580,19 +967,33 @@ frame:SetScript("OnEnter", function(self)
     GameTooltip:AddLine(L.TT_HINT_LOCK, 0.6, 0.6, 0.6)
 
     GameTooltip:Show()
+end
+
+frame:SetScript("OnEnter", function(self)
+    HandleHoverEnter()
+    ShowMainTooltip(self)
 end)
 
 frame:SetScript("OnLeave", function()
     if GameTooltip then
         GameTooltip:Hide()
     end
+    HandleHoverLeave()
 end)
 
 UI.frame = frame
+UI.menuBar = menuBar
+UI.statusIcon = statusIcon
+UI.frameSheen = frameSheen
+UI.flashOverlay = flashOverlay
+UI.totalText = totalText
+UI.dmgText = dmgText
+UI.healText = healText
+UI.footerLine = footerLine
+UI.footerLeft = footerLeft
+UI.footerRight = footerRight
 UI.resetButton = resetButton
 UI.toggleButton = toggleButton
 UI.settingsButton = settingsButton
 UI.closeButton = closeButton
 UI.resizeButton = resizeButton
-UI.dmgText = dmgText
-UI.healText = healText

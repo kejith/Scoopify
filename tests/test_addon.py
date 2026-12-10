@@ -52,6 +52,13 @@ def make_env(locale="deDE", pre_db_lua=None, cleu_restricted=True):
     _G.TEST_FRAMES = {}
     _G.TEST_EVENT_FRAMES = {}
     _G.TEST_TOOLTIP_LINES = {}
+    _G.TEST_TOOLTIP_OWNER = nil
+    _G.TEST_TOOLTIP_ANCHOR = nil
+    _G.TEST_STATS = {}
+    _G.TEST_STATS_CAT_ONLY = false
+    _G.TEST_UNIT_NAMES = {}
+    _G.TEST_SPELLS = {}
+    _G.TEST_ATTACK_SPEED = { 2.4, nil, 1.8 }
 
     function print(...)
         local parts = {}
@@ -87,7 +94,35 @@ def make_env(locale="deDE", pre_db_lua=None, cleu_restricted=True):
     function GetTime() return _G.TEST_TIME end
     function time() return 1700000000 end
     function UnitFullName() return _G.TEST_CHAR_NAME, _G.TEST_CHAR_REALM end
-    function UnitName() return _G.TEST_CHAR_NAME end
+    function UnitName(u)
+        if u and u ~= "player" and _G.TEST_UNIT_NAMES[u] then
+            return _G.TEST_UNIT_NAMES[u]
+        end
+        return _G.TEST_CHAR_NAME
+    end
+    function UnitAttackSpeed()
+        return _G.TEST_ATTACK_SPEED[1], _G.TEST_ATTACK_SPEED[2], _G.TEST_ATTACK_SPEED[3]
+    end
+    C_Spell = {
+        GetSpellName = function(id)
+            local s = _G.TEST_SPELLS[id]
+            return s and s.name or nil
+        end,
+        IsSpellHarmful = function(id)
+            local s = _G.TEST_SPELLS[id]
+            if s then return s.harmful end
+            return nil
+        end,
+        IsSpellHelpful = function(id)
+            local s = _G.TEST_SPELLS[id]
+            if s then return s.helpful end
+            return nil
+        end,
+        GetSpellDescription = function(id)
+            local s = _G.TEST_SPELLS[id]
+            return s and s.desc or nil
+        end,
+    }
     function GetNormalizedRealmName() return _G.TEST_CHAR_REALM end
     function GetRealmName() return _G.TEST_CHAR_REALM end
     function UnitClass() return _G.TEST_CHAR_CLASS, _G.TEST_CHAR_CLASS end
@@ -108,6 +143,26 @@ def make_env(locale="deDE", pre_db_lua=None, cleu_restricted=True):
     function UnitExists() return _G.TEST_TARGET_EXISTS end
     function IsShiftKeyDown() return false end
     function IsControlKeyDown() return _G.TEST_CTRL_DOWN == true end
+
+    function GetCategoryNumAchievements(catID)
+        if catID == 141 then return 2 end
+        return 0
+    end
+
+    function GetStatistic(arg1, arg2)
+        if arg2 ~= nil then
+            if arg1 == 141 then
+                local ids = { 193, 189 }
+                local sid = ids[arg2]
+                if sid then
+                    return _G.TEST_STATS[sid] or "--", false, sid
+                end
+            end
+            return "--", true, nil
+        end
+        if _G.TEST_STATS_CAT_ONLY then return nil end
+        return _G.TEST_STATS[arg1] or "--"
+    end
 
     function issecretvalue(v)
         return type(v) == "table" and v.__secret == true
@@ -159,12 +214,18 @@ def make_env(locale="deDE", pre_db_lua=None, cleu_restricted=True):
             _scripts = {},
             _events = {},
             _alpha = 1,
+            _mouseOver = false,
+            _top = 400,
+            _bottom = 600,
         }
         function w:SetSize(x, y) self._width = x; self._height = y end
         function w:SetWidth(x) self._width = x end
         function w:SetHeight(y) self._height = y end
         function w:GetHeight() return self._height end
         function w:GetWidth() return self._width end
+        function w:GetTop() return self._top end
+        function w:GetBottom() return self._bottom end
+        function w:IsMouseOver() return self._mouseOver == true end
         function w:SetPoint(...) self._point = { ... } end
         function w:ClearAllPoints() end
         function w:GetPoint() return "CENTER", nil, "CENTER", 10, 20 end
@@ -186,12 +247,17 @@ def make_env(locale="deDE", pre_db_lua=None, cleu_restricted=True):
         function w:SetAtlas(name) self._atlas = name end
         function w:SetTexture(tex) self._texture = tex end
         function w:SetTexCoord(...) end
-        function w:SetVertexColor(...) end
+        function w:SetVertexColor(...) self._vertexColor = { ... } end
         function w:SetBlendMode(...) end
         function w:SetNormalAtlas(a) self._normalAtlas = a end
         function w:SetPushedAtlas(a) self._pushedAtlas = a end
         function w:SetHighlightAtlas(a) self._highlightAtlas = a end
-        function w:SetNormalTexture(t) self._normalTex = t end
+        function w:SetNormalTexture(t)
+            self._normalTex = t
+            self._normalTexObj = MakeWidget("Texture", nil, self)
+            self._normalTexObj._texture = t
+        end
+        function w:GetNormalTexture() return self._normalTexObj end
         function w:SetDisabledTexture(t) self._disabledTex = MakeWidget("Texture", nil, self) end
         function w:GetDisabledTexture() return self._disabledTex end
         function w:SetPushedTexture(t) self._pushedTex = t end
@@ -211,11 +277,14 @@ def make_env(locale="deDE", pre_db_lua=None, cleu_restricted=True):
         function w:SetFont(...) end
         function w:GetFont() return "Fonts\\FRIZQT__.TTF", 12, "" end
         function w:SetFontObject(...) end
-        function w:SetTextColor(...) end
+        function w:SetTextColor(...) self._textColor = { ... } end
         function w:SetJustifyH(...) end
         function w:SetWordWrap(...) end
-        function w:GetStringWidth() return #self._text * 7 end
-        function w:SetColorTexture(...) end
+        function w:GetStringWidth()
+            local plain = self._text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+            return #plain * 6
+        end
+        function w:SetColorTexture(...) self._color = { ... } end
         function w:SetChecked(v) self._checked = v and true or false end
         function w:GetChecked() return self._checked end
         function w:SetAutoFocus() end
@@ -247,12 +316,17 @@ def make_env(locale="deDE", pre_db_lua=None, cleu_restricted=True):
     end
 
     UIParent = MakeWidget("Frame", "UIParent")
+    UIParent._top = 1080
+    UIParent._height = 1080
     function CreateFrame(wtype, name, parent, template)
         return MakeWidget(wtype, name, parent, template)
     end
 
     GameTooltip = {
-        SetOwner = function() end,
+        SetOwner = function(_, owner, anchor)
+            _G.TEST_TOOLTIP_OWNER = owner
+            _G.TEST_TOOLTIP_ANCHOR = anchor
+        end,
         ClearLines = function() _G.TEST_TOOLTIP_LINES = {} end,
         SetText = function(_, text) _G.TEST_TOOLTIP_LINES = { tostring(text) } end,
         AddLine = function(_, text) table.insert(_G.TEST_TOOLTIP_LINES, tostring(text)) end,
@@ -516,33 +590,72 @@ def test_ui_options_and_slash():
             ns.UI.Layout(ns.UI)
         ns.UI.Update(ns.UI)
 
-    # Restore defaults & verify element visibility
+    # Restore compact defaults & verify single-line Total / DMG / HEAL + auto-hide menu
     db.showCurrent = True
     db.showDamage = True
     db.showHeal = True
     db.showRecords = False
-    db.showCharTotal = True
-    db.showAccountTotal = True
+    db.showCharTotal = False
+    db.showAccountTotal = False
+    db.autoHideMenu = True
     db.lockUI = False
     ns.UI.Update(ns.UI)
+    assert ns.UI.totalText.IsShown(ns.UI.totalText) is True
     assert ns.UI.dmgText.IsShown(ns.UI.dmgText) is True
     assert ns.UI.healText.IsShown(ns.UI.healText) is True
+    assert ns.UI.footerLine.IsShown(ns.UI.footerLine) is False
+    assert ns.UI.footerLeft.IsShown(ns.UI.footerLeft) is False
+    assert ns.UI.footerRight.IsShown(ns.UI.footerRight) is False
+    assert ns.UI.frame.GetHeight(ns.UI.frame) == 28
+    assert ns.UI.menuBar.IsShown(ns.UI.menuBar) is False
+    assert ns.UI.resizeButton.IsShown(ns.UI.resizeButton) is False
+
+    # Hovering reveals the menu bar, resize grip, and full tooltip
+    lua.execute("ScoopifyCounterFrame._mouseOver = true; ScoopifyCounterFrame._scripts.OnEnter(ScoopifyCounterFrame)")
+    assert ns.UI.menuBar.IsShown(ns.UI.menuBar) is True
+    assert ns.UI.resizeButton.IsShown(ns.UI.resizeButton) is True
+    assert len(lua.globals().TEST_TOOLTIP_LINES) >= 8
+
+    # Moving from main frame onto menu bar / buttons keeps menu visible across timers
+    lua.execute("""
+    ScoopifyCounterFrame._mouseOver = false
+    ScoopifyCounterFrame._scripts.OnLeave(ScoopifyCounterFrame)
+    ScoopifyMenuBar._mouseOver = true
+    ScoopifyMenuBar._scripts.OnEnter(ScoopifyMenuBar)
+    RunTimers()
+    """)
+    assert ns.UI.menuBar.IsShown(ns.UI.menuBar) is True
 
     # Interactive horizontal resize saves width and hides grip when locked
-    assert ns.UI.resizeButton.IsShown(ns.UI.resizeButton) is True
     ns.UI.resizeButton._scripts["OnMouseDown"](ns.UI.resizeButton, "LeftButton")
     ns.UI.frame.SetWidth(ns.UI.frame, 280)
     ns.UI.resizeButton._scripts["OnMouseUp"](ns.UI.resizeButton)
     assert db.uiWidth == 280
 
+    # Leaving all HUD elements auto-hides the menu bar and resize grip
+    lua.execute("""
+    ScoopifyMenuBar._mouseOver = false
+    ScoopifyMenuBar._scripts.OnLeave(ScoopifyMenuBar)
+    RunTimers()
+    """)
+    assert ns.UI.menuBar.IsShown(ns.UI.menuBar) is False
+    assert ns.UI.resizeButton.IsShown(ns.UI.resizeButton) is False
+
+    # Disabling autoHideMenu pins menu bar and resize grip permanently visible
+    db.autoHideMenu = False
+    ns.UI.Update(ns.UI)
+    assert ns.UI.menuBar.IsShown(ns.UI.menuBar) is True
+    assert ns.UI.resizeButton.IsShown(ns.UI.resizeButton) is True
+
     db.lockUI = True
     ns.UI.Update(ns.UI)
     assert ns.UI.resizeButton.IsShown(ns.UI.resizeButton) is False
     db.lockUI = False
+    db.autoHideMenu = True
     ns.UI.Update(ns.UI)
 
     # Header buttons: toggle active, settings open, close, and reset current
-    lua.execute("ScoopifyCounterFrame._scripts.OnEnter(ScoopifyCounterFrame)")
+    lua.execute("ScoopifyCounterFrame._mouseOver = true; ScoopifyCounterFrame._scripts.OnEnter(ScoopifyCounterFrame)")
     assert len(lua.globals().TEST_TOOLTIP_LINES) >= 8
 
     ns.UI.toggleButton._scripts["OnClick"](ns.UI.toggleButton)
@@ -698,6 +811,313 @@ def test_heal_and_damage_split():
     print("PASS: test_heal_and_damage_split")
 
 
+def test_compact_hud_and_migration():
+    # 1) Schema v2 -> v3 migration switches HUD to compact 1-line + auto-hide menu
+    lua, ns = make_env(
+        locale="enUS",
+        pre_db_lua="""
+        ScoopifyDB = {
+            schemaVersion = 2,
+            showCharTotal = true,
+            showAccountTotal = true,
+            showRecords = true,
+            totalScoops = 720,
+            totalDamageScoops = 689,
+            totalHealScoops = 31,
+        }
+        """,
+    )
+    db = lua.globals().ScoopifyDB
+    assert db.schemaVersion == 4
+    assert db.autoHideMenu is True
+    assert db.groupFilter == "smart"
+    assert db.showCharTotal is False
+    assert db.showAccountTotal is False
+    assert db.showRecords is False
+    assert ns.UI.frame.GetHeight(ns.UI.frame) == 28
+    assert ns.UI.menuBar.IsShown(ns.UI.menuBar) is False
+    assert ns.UI.totalText.IsShown(ns.UI.totalText) is True
+    assert ns.UI.dmgText.IsShown(ns.UI.dmgText) is True
+    assert ns.UI.healText.IsShown(ns.UI.healText) is True
+
+    # Tooltip contains all minimized stats (Char total, Account total, Records, Breakdown)
+    lua.execute("ScoopifyCounterFrame._mouseOver = true; ScoopifyCounterFrame._scripts.OnEnter(ScoopifyCounterFrame)")
+    tooltip_text = "\n".join(lua.globals().TEST_TOOLTIP_LINES.values())
+    assert "Character Total" in tooltip_text
+    assert "Account Total" in tooltip_text
+    assert "Damage Record" in tooltip_text
+    assert "Heal Record" in tooltip_text
+
+    # Near top edge of screen: menu flips below main frame instead of clipping offscreen
+    lua.execute("ScoopifyCounterFrame._top = 1075; ScoopifyCounterFrame._scripts.OnEnter(ScoopifyCounterFrame)")
+    assert ns.UI.menuBar._point[1] == "TOPRIGHT"
+    assert ns.UI.menuBar._point[3] == "BOTTOMRIGHT"
+
+    # Lower half of screen: tooltip anchors ABOVE menuBar so it never covers the HUD
+    lua.execute("ScoopifyCounterFrame._top = 300; ScoopifyCounterFrame._bottom = 260; ScoopifyCounterFrame._scripts.OnEnter(ScoopifyCounterFrame)")
+    assert lua.globals().TEST_TOOLTIP_ANCHOR == "ANCHOR_TOP"
+    assert lua.globals().TEST_TOOLTIP_OWNER._name == "ScoopifyMenuBar"
+
+    # 2) Already-v4 DB preserves user customizations
+    lua2, ns2 = make_env(
+        locale="enUS",
+        pre_db_lua="""
+        ScoopifyDB = {
+            schemaVersion = 4,
+            autoHideMenu = false,
+            showCharTotal = true,
+            showAccountTotal = true,
+            groupFilter = "aggro",
+        }
+        """,
+    )
+    db2 = lua2.globals().ScoopifyDB
+    assert db2.autoHideMenu is False
+    assert db2.showCharTotal is True
+    assert db2.showAccountTotal is True
+    assert db2.groupFilter == "aggro"
+    assert ns2.UI.menuBar.IsShown(ns2.UI.menuBar) is True
+    assert ns2.UI.footerLine.IsShown(ns2.UI.footerLine) is True
+    print("PASS: test_compact_hud_and_migration")
+
+
+def test_secret_amount_records_via_statistics():
+    # 1) WoW Forever (secret UNIT_COMBAT amount + Blizzard Statistics 193/189 via 2-arg fallback)
+    lua, ns = make_env(
+        locale="deDE",
+        cleu_restricted=True,
+        pre_db_lua="""
+        _G.TEST_STATS_CAT_ONLY = true
+        _G.TEST_STATS[193] = "1.250"
+        _G.TEST_STATS[189] = "640"
+        """,
+    )
+    db = lua.globals().ScoopifyDB
+    c = db.characters["Alpha-Everlook"]
+    assert c.record == 1250
+    assert c.recordHeal == 640
+    assert db.recordPlayer == 1250 and db.recordChar == "Alpha"
+    assert db.recordHeal == 640 and db.recordHealChar == "Alpha"
+
+    # 2) Combat crit with secret amount + CRITERIA_UPDATE updates records & plays record sound
+    db.recordSoundId = "wow_epicloot"
+    lua.execute("""
+    _G.TEST_PLAYED = {}
+    _G.TEST_TIME = 300.0
+    FireEvent("UNIT_COMBAT", "target", "WOUND", "CRITICAL", { __secret = true })
+    RunTimers()
+    _G.TEST_TIME = 300.6
+    _G.TEST_STATS[193] = "2480"
+    FireEvent("CRITERIA_UPDATE")
+    """)
+    assert c.record == 2480
+    assert db.recordPlayer == 2480
+    played = lua.globals().TEST_PLAYED
+    assert any(p.kind == "kit" and p.kit == 31578 for p in played.values()), "Record sound should trigger on new statistic record"
+
+    # 3) ResetCharacter snapshots statistic baseline so old Blizzard stat does NOT overwrite 0
+    ns.ResetCharacter(ns)
+    assert c.record == 0 and c.recordHeal == 0
+    lua.execute('_G.TEST_TIME = 305.0; FireEvent("CRITERIA_UPDATE")')
+    assert c.record == 0 and c.recordHeal == 0
+
+    # Beating the baseline registers as a new record again
+    lua.execute("""
+    _G.TEST_TIME = 310.0
+    FireEvent("UNIT_COMBAT", "player", "HEAL", "CRITICAL", { __secret = true })
+    _G.TEST_STATS[189] = "910"
+    RunTimers()
+    """)
+    assert c.recordHeal == 910
+    assert db.recordHeal == 910
+    print("PASS: test_secret_amount_records_via_statistics")
+
+
+def test_smart_group_attribution():
+    # Scenario 1: Elemental/Resto Shaman in a 5-man dungeon (Tank has aggro, NOT the player!)
+    lua, ns = make_env(locale="deDE", cleu_restricted=True)
+    db = lua.globals().ScoopifyDB
+    assert db.groupFilter == "smart"
+
+    lua.execute("""
+    _G.TEST_CHAR_CLASS = "SHAMAN"
+    _G.TEST_IN_GROUP = true
+    _G.TEST_TARGET_IS_PLAYER = false
+    _G.TEST_TARGET_EXISTS = true
+    _G.TEST_UNIT_NAMES = { party1 = "Tanky", party2 = "Magey" }
+    _G.TEST_SPELLS = {
+        [403]  = { name = "Blitzschlag", harmful = true, helpful = false, desc = "Verursacht 420 Naturschaden." },
+        [331]  = { name = "Welle der Heilung", harmful = false, helpful = true, desc = "Heilt ein freundliches Ziel um 600 Gesundheit." },
+        [1064] = { name = "Kettenheilung", harmful = false, helpful = true, desc = "Heilt ein Ziel und springt auf nahe Gruppenmitglieder." },
+        [15407]= { name = "Gedankenschinden", harmful = true, helpful = false, desc = "Verursacht Schattenschaden." },
+        [12294]= { name = "Tödlicher Stoß", harmful = true, helpful = false, desc = "Verursacht Waffenschaden." },
+    }
+
+    -- Tank (Physical=1), Mage (Arcane=64), Warlock (Shadow=32) crit while player is idle -> 0 counted!
+    _G.TEST_TIME = 400.0
+    FireEvent("UNIT_COMBAT", "target", "WOUND", "CRITICAL", { __secret = true }, 1)
+    FireEvent("UNIT_COMBAT", "target", "WOUND", "CRITICAL", { __secret = true }, 64)
+    FireEvent("UNIT_COMBAT", "target", "WOUND", "CRITICAL", { __secret = true }, 32)
+    RunTimers()
+    """)
+    assert db.totalDamageScoops == 0, f"Should ignore other players' crits: {db.totalDamageScoops}"
+
+    # Player casts Lightning Bolt (Nature=8): Tank Physical crit is ignored, player's Nature crit counts ONCE,
+    # and a second Shaman's Nature crit 0.2s later is rejected (cast slot already consumed)!
+    lua.execute("""
+    _G.TEST_TIME = 402.0
+    FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-lb-1", 403)
+    _G.TEST_TIME = 402.2
+    FireEvent("UNIT_COMBAT", "target", "WOUND", "CRITICAL", { __secret = true }, 1)  -- tank physical -> ignore
+    FireEvent("UNIT_COMBAT", "target", "WOUND", "CRITICAL", { __secret = true }, 8)  -- player's LB -> COUNT!
+    _G.TEST_TIME = 402.4
+    FireEvent("UNIT_COMBAT", "target", "WOUND", "CRITICAL", { __secret = true }, 8)  -- other shaman -> ignore!
+    RunTimers()
+    """)
+    assert db.totalDamageScoops == 1, f"Expected exactly 1 Lightning Bolt crit, got {db.totalDamageScoops}"
+
+    # Mouseover Heal on party1 ("Tanky") while boss is targeted -> counts! Other healer's crit on party2 -> ignored!
+    lua.execute("""
+    _G.TEST_TIME = 405.0
+    FireEvent("UNIT_SPELLCAST_SENT", "player", "Tanky", "cast-hw-1", 331)
+    _G.TEST_TIME = 406.5
+    FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-hw-1", 331)
+    _G.TEST_TIME = 406.6
+    FireEvent("UNIT_COMBAT", "target", "WOUND", "CRITICAL", { __secret = true }, 8)  -- heal must NOT open damage window!
+    FireEvent("UNIT_COMBAT", "party1", "HEAL", "CRITICAL", { __secret = true }, 8)   -- Tanky -> COUNT!
+    _G.TEST_TIME = 407.1
+    FireEvent("UNIT_COMBAT", "party2", "HEAL", "CRITICAL", { __secret = true }, 2)   -- Other healer on Magey -> ignore!
+    RunTimers()
+    """)
+    assert db.totalDamageScoops == 1
+    assert db.totalHealScoops == 1, f"Expected 1 mouseover heal crit on Tanky, got {db.totalHealScoops}"
+
+    # Chain Heal (multi-target) hits both party1 and party2 -> both count!
+    lua.execute("""
+    _G.TEST_TIME = 410.0
+    FireEvent("UNIT_SPELLCAST_SENT", "player", "Tanky", "cast-ch-1", 1064)
+    _G.TEST_TIME = 412.0
+    FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-ch-1", 1064)
+    _G.TEST_TIME = 412.1
+    FireEvent("UNIT_COMBAT", "party1", "HEAL", "CRITICAL", { __secret = true }, 8)
+    FireEvent("UNIT_COMBAT", "party2", "HEAL", "CRITICAL", { __secret = true }, 8)
+    RunTimers()
+    """)
+    assert db.totalHealScoops == 3, f"Expected 3 total heal crits after Chain Heal, got {db.totalHealScoops}"
+
+    # Scenario 2: Melee DPS (Warrior) with auto-attack active -> Physical auto-attacks paced by weapon speed,
+    # spell crits rejected, Mortal Strike opens immediate Physical slot!
+    lua.execute("""
+    _G.TEST_CHAR_CLASS = "WARRIOR"
+    _G.TEST_ATTACK_SPEED = { 3.0, nil, nil }
+    FireEvent("PLAYER_ENTER_COMBAT")
+    _G.TEST_TIME = 420.0
+    FireEvent("UNIT_COMBAT", "target", "WOUND", "CRITICAL", { __secret = true }, 4)  -- Mage Fire -> ignore!
+    FireEvent("UNIT_COMBAT", "target", "WOUND", "CRITICAL", { __secret = true }, 1)  -- 1st auto-attack -> COUNT!
+    _G.TEST_TIME = 420.2
+    FireEvent("UNIT_COMBAT", "target", "WOUND", "CRITICAL", { __secret = true }, 1)  -- Rogue auto 0.2s later -> paced/ignored!
+    _G.TEST_TIME = 420.5
+    FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-ms-1", 12294)
+    FireEvent("UNIT_COMBAT", "target", "WOUND", "CRITICAL", { __secret = true }, 1)  -- Mortal Strike -> COUNT immediately!
+    RunTimers()
+    """)
+    assert db.totalDamageScoops == 3, f"Expected 1 LB + 1 Auto + 1 MS = 3, got {db.totalDamageScoops}"
+
+    # Scenario 3: Channeled Shadow spell (Mind Flay) counts multiple Shadow ticks while rejecting Fire
+    lua.execute("""
+    FireEvent("PLAYER_LEAVE_COMBAT")
+    _G.TEST_CHAR_CLASS = "PRIEST"
+    _G.TEST_TIME = 430.0
+    FireEvent("UNIT_SPELLCAST_CHANNEL_START", "player", "chan-1", 15407)
+    _G.TEST_TIME = 431.0
+    FireEvent("UNIT_COMBAT", "target", "WOUND", "CRITICAL", { __secret = true }, 32) -- Shadow tick 1 -> COUNT!
+    FireEvent("UNIT_COMBAT", "target", "WOUND", "CRITICAL", { __secret = true }, 4)  -- Fire -> ignore!
+    _G.TEST_TIME = 432.0
+    FireEvent("UNIT_COMBAT", "target", "WOUND", "CRITICAL", { __secret = true }, 32) -- Shadow tick 2 -> COUNT!
+    FireEvent("UNIT_SPELLCAST_CHANNEL_STOP", "player", "chan-1", 15407)
+    RunTimers()
+    """)
+    assert db.totalDamageScoops == 5, f"Expected 5 damage crits after 2 Mind Flay ticks, got {db.totalDamageScoops}"
+
+    # /scoop debug toggles cleanly
+    lua.globals().SlashCmdList["SCOOPIFY"]("debug")
+    lua.globals().SlashCmdList["SCOOPIFY"]("debug")
+    print("PASS: test_smart_group_attribution")
+
+
+def test_color_scheme_velvet_rose():
+    # Verify rose icon asset exists on disk
+    assert os.path.isfile(os.path.join(ROOT, "Media", "IconRose.tga")), "Missing Media/IconRose.tga"
+
+    lua, ns = make_env("deDE")
+    db = lua.globals().ScoopifyDB
+    slash = lua.globals().SlashCmdList["SCOOPIFY"]
+
+    # Default scheme is classic; German locale exposes neutral "Farbschema" labels
+    assert db.colorScheme == "classic"
+    assert ns.L.OPT_COLOR_SCHEME == "Farbschema:"
+    assert ns.L.SCHEME_VELVET_ROSE == "Velvet Rosé"
+    assert ns.L.SCHEME_VIVID_ROSE == "Vivid Rosé"
+    assert ns.UI.statusIcon._texture.endswith("\\Media\\Icon")
+    assert not ns.UI.frameSheen._shown
+
+    # Keep a custom user chat color to ensure switching schemes preserves it
+    db.color = "|cff112233"
+    assert ns.GetChatColor(ns, "prefix") == "|cff112233"
+
+    # Switch to subtle Velvet Rose via slash command
+    slash("theme velvet")
+    assert db.colorScheme == "velvet_rose"
+    assert ns.GetColorScheme(ns) == "velvet_rose"
+    assert ns.UI.statusIcon._texture.endswith("\\Media\\IconRose")
+    assert ns.UI.frameSheen._shown
+    assert abs(ns.UI.frame._bg[1] - 0.149) < 0.01
+    assert abs(ns.UI.frame._border[1] - 0.902) < 0.01
+    assert "|cffF5C2D1" in ns.UI.totalText._text
+    assert "|cffF47CA8" in ns.UI.dmgText._text
+    assert "|cff9EE6C8" in ns.UI.healText._text
+    assert ns.GetChatColor(ns, "prefix") == "|cffF49AC1"
+    assert ns.GetChatColor(ns, "heal") == "|cff9EE6C8"
+    assert ns.GetChatColor(ns, "record") == "|cffF5C2D1"
+    assert db.color == "|cff112233"
+
+    # Switch to Vivid Rose via bare /scoop theme cycle (velvet_rose -> vivid_rose)
+    slash("theme")
+    assert db.colorScheme == "vivid_rose"
+    assert ns.GetColorScheme(ns) == "vivid_rose"
+    assert ns.UI.statusIcon._texture.endswith("\\Media\\IconRose")
+    assert ns.UI.frameSheen._shown
+    assert abs(ns.UI.frame._bg[1] - 0.361) < 0.01
+    assert abs(ns.UI.frame._border[1] - 1.0) < 0.01
+    assert abs(ns.UI.frame._border[3] - 0.659) < 0.01
+    assert "|cffFFE2B8" in ns.UI.totalText._text
+    assert "|cffFF77BD" in ns.UI.dmgText._text
+    assert "|cff72F5C8" in ns.UI.healText._text
+    assert ns.GetChatColor(ns, "prefix") == "|cffFF6BB8"
+    assert ns.GetChatColor(ns, "heal") == "|cff72f5c8"
+    assert ns.GetChatColor(ns, "record") == "|cffFFE2B8"
+    assert db.color == "|cff112233"
+
+    # Crit flash uses Vivid Rose accents
+    ns.UI.Flash(ns.UI, False, "damage")
+    assert ns.UI.flashOverlay._shown
+    assert abs(ns.UI.flashOverlay._color[1] - 1.0) < 0.01
+    assert abs(ns.UI.flashOverlay._color[3] - 0.651) < 0.01
+
+    # Cycle back to classic via bare /scoop theme (vivid_rose -> classic)
+    slash("theme")
+    assert db.colorScheme == "classic"
+    assert ns.UI.statusIcon._texture.endswith("\\Media\\Icon")
+    assert not ns.UI.frameSheen._shown
+    assert ns.GetChatColor(ns, "prefix") == "|cff112233"
+
+    # Unknown stored value normalizes safely to classic
+    db.colorScheme = "invalid_scheme"
+    ns.EnsureDB(ns)
+    assert db.colorScheme == "classic"
+    print("PASS: test_color_scheme_velvet_rose")
+
+
 if __name__ == "__main__":
     test_toc_files_exist()
     test_counters_and_resets()
@@ -705,4 +1125,8 @@ if __name__ == "__main__":
     test_cleu_and_group_filter()
     test_heal_and_damage_split()
     test_ui_options_and_slash()
+    test_compact_hud_and_migration()
+    test_secret_amount_records_via_statistics()
+    test_smart_group_attribution()
+    test_color_scheme_velvet_rose()
     print("ALL SCOOPIFY TESTS PASSED!")

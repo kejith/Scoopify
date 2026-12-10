@@ -4,7 +4,7 @@
 ## Notes: Critical hit counter (account-wide & per-character) with customizable and random sounds.
 ## Notes-deDE: Krit-Zähler (Account & pro Charakter) mit anpassbaren und zufälligen Sounds.
 ## Author: Kejith
-## Version: 1.5.1
+## Version: 1.6.0
 ## X-Website: https://github.com/kejith/Scoopify
 ## X-Curse-Project-ID: 1861489
 ## SavedVariables: ScoopifyDB

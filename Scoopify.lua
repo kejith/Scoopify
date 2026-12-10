@@ -1,19 +1,52 @@
 local addonName, ns = ...
 local L = ns.L
 
-ns.VERSION = "1.5.1"
+ns.VERSION = "1.6.0"
 ns.sessionScoops = 0
 
 local SOUND_THROTTLE = 0.1
 local BATCH_INTERVAL = 0.3
+local DAMAGE_SPELL_WINDOW = 1.6
 local HEAL_CAST_WINDOW = 1.5
+local CHANNEL_GRACE_WINDOW = 0.35
+local STAT_COMBAT_CATEGORY = 141
+local STAT_LARGEST_HIT = 193
+local STAT_LARGEST_HEAL = 189
+local STAT_CRIT_WINDOW = 5.0
+
+local SCHOOL_PHYSICAL = 1
+local SCHOOL_HOLY = 2
+local SCHOOL_FIRE = 4
+local SCHOOL_NATURE = 8
+local SCHOOL_FROST = 16
+local SCHOOL_SHADOW = 32
+local SCHOOL_ARCANE = 64
+local SCHOOL_MAGIC = SCHOOL_HOLY + SCHOOL_FIRE + SCHOOL_NATURE + SCHOOL_FROST + SCHOOL_SHADOW + SCHOOL_ARCANE
+local SCHOOL_ALL = SCHOOL_PHYSICAL + SCHOOL_MAGIC
+
+local CLASS_DAMAGE_SCHOOLS = {
+    WARRIOR = SCHOOL_PHYSICAL,
+    ROGUE = SCHOOL_PHYSICAL + SCHOOL_NATURE,
+    HUNTER = SCHOOL_PHYSICAL + SCHOOL_ARCANE + SCHOOL_NATURE + SCHOOL_FIRE,
+    MAGE = SCHOOL_FIRE + SCHOOL_FROST + SCHOOL_ARCANE,
+    PRIEST = SCHOOL_SHADOW + SCHOOL_HOLY,
+    WARLOCK = SCHOOL_SHADOW + SCHOOL_FIRE,
+    PALADIN = SCHOOL_PHYSICAL + SCHOOL_HOLY,
+    SHAMAN = SCHOOL_PHYSICAL + SCHOOL_NATURE + SCHOOL_FIRE + SCHOOL_FROST,
+    DRUID = SCHOOL_PHYSICAL + SCHOOL_NATURE + SCHOOL_ARCANE,
+    DEATHKNIGHT = SCHOOL_PHYSICAL + SCHOOL_FROST + SCHOOL_SHADOW,
+    MONK = SCHOOL_PHYSICAL + SCHOOL_NATURE,
+    DEMONHUNTER = SCHOOL_PHYSICAL + SCHOOL_FIRE + SCHOOL_SHADOW + SCHOOL_ARCANE,
+    EVOKER = SCHOOL_FIRE + SCHOOL_NATURE + SCHOOL_FROST + SCHOOL_ARCANE,
+}
 
 local DEFAULTS = {
-    schemaVersion = 2,
+    schemaVersion = 4,
     active = true,
     chat = true,
     showUI = true,
     lockUI = false,
+    autoHideMenu = true,
     minimized = false,
     trackDamage = true,
     trackHeal = true,
@@ -21,20 +54,21 @@ local DEFAULTS = {
     showDamage = true,
     showHeal = true,
     showRecords = false,
-    showCharTotal = true,
-    showAccountTotal = true,
+    showCharTotal = false,
+    showAccountTotal = false,
     color = "|cff00CCFF",
+    colorScheme = "classic", -- "classic", "velvet_rose", "vivid_rose"
     uiPoint = "CENTER",
     uiRelativePoint = "CENTER",
     uiX = 0,
     uiY = 150,
-    uiWidth = 240,
+    uiWidth = 248,
     channel = "Master", -- "Master", "SFX", "Dialog"
     soundMode = "single", -- "single", "random", "per_char"
     soundId = "scoops_classic",
     healSoundId = "none",
     recordSoundId = "none",
-    groupFilter = "aggro", -- "aggro", "always"
+    groupFilter = "smart", -- "smart", "aggro", "always"
     totalScoops = 0,
     totalDamageScoops = 0,
     totalHealScoops = 0,
@@ -53,6 +87,20 @@ local DEFAULTS = {
 
 local lastSoundTime = 0
 local lastPlayerSpellCastTime = -999
+local lastDamageCritTime = -999
+local lastHealCritTime = -999
+local lastAutoAttackCritTime = -999
+local lastAutoRepeatCritTime = -999
+local isAutoAttacking = false
+local isAutoRepeating = false
+local activeChannel = nil
+local channelGraceUntil = 0
+local pendingDamageCasts = {}
+local pendingHealCasts = {}
+local castTargetsByGUID = {}
+local spellInfoCache = {}
+local statIndexCache = {}
+local debugMode = false
 local batchTimer = nil
 local playerGUID = nil
 local cleuRegistered = false
@@ -104,8 +152,52 @@ function ns:FormatNumber(num)
     return formatted
 end
 
+function ns:GetColorScheme()
+    if ScoopifyDB then
+        if ScoopifyDB.colorScheme == "velvet_rose" or ScoopifyDB.colorScheme == "vivid_rose" then
+            return ScoopifyDB.colorScheme
+        end
+    end
+    return "classic"
+end
+
+function ns:GetColorSchemeLabel(scheme)
+    local active = scheme or self:GetColorScheme()
+    if active == "velvet_rose" then
+        return L.SCHEME_VELVET_ROSE
+    elseif active == "vivid_rose" then
+        return L.SCHEME_VIVID_ROSE
+    end
+    return L.SCHEME_CLASSIC
+end
+
+function ns:GetChatColor(kind)
+    local scheme = self:GetColorScheme()
+    if scheme == "velvet_rose" then
+        if kind == "heal" then
+            return "|cff9EE6C8"
+        elseif kind == "record" then
+            return "|cffF5C2D1"
+        end
+        return "|cffF49AC1"
+    elseif scheme == "vivid_rose" then
+        if kind == "heal" then
+            return "|cff72f5c8"
+        elseif kind == "record" then
+            return "|cffFFE2B8"
+        end
+        return "|cffFF6BB8"
+    end
+    if kind == "heal" then
+        return "|cff4ce68a"
+    elseif kind == "record" then
+        return "|cffFFD100"
+    end
+    return (ScoopifyDB and ScoopifyDB.color) or DEFAULTS.color
+end
+
 function ns:Print(msg)
-    local color = (ScoopifyDB and ScoopifyDB.color) or DEFAULTS.color
+    local color = self:GetChatColor("prefix")
     print(color .. "[Scoopify]|r " .. tostring(msg))
 end
 
@@ -121,6 +213,59 @@ end
 local function ReadNumber(value)
     if IsSecret(value) then return nil end
     return tonumber(value)
+end
+
+local function ParseStatisticNumber(raw)
+    raw = ReadValue(raw)
+    if type(raw) == "number" then
+        return math.floor(raw + 0.5)
+    end
+    if type(raw) ~= "string" then return nil end
+    -- Combat hit/heal statistics are always whole numbers; strip locale thousand separators first
+    -- so German strings like "1.250" are parsed as 1250 rather than the float 1.25.
+    local cleaned = raw:gsub("[%.,%s\194\160]", "")
+    return tonumber(cleaned)
+end
+
+local function ReadBlizzardStatistic(statID)
+    if type(GetStatistic) ~= "function" then return nil end
+    local ok, raw = pcall(GetStatistic, statID)
+    if ok then
+        local val = ParseStatisticNumber(raw)
+        if val and val > 0 then
+            return val
+        end
+    end
+    -- Fallback: 2-arg form GetStatistic(categoryID, index) used by Blizzard_Statistics (WoW Forever)
+    local cachedIdx = statIndexCache[statID]
+    if cachedIdx then
+        local okRow, rowQty, skip, rowID = pcall(GetStatistic, STAT_COMBAT_CATEGORY, cachedIdx)
+        if okRow and not skip and rowID == statID then
+            local val = ParseStatisticNumber(rowQty)
+            if val and val > 0 then
+                return val
+            end
+            return nil
+        end
+        statIndexCache[statID] = nil
+    end
+    if type(GetCategoryNumAchievements) == "function" then
+        local okCount, numStats = pcall(GetCategoryNumAchievements, STAT_COMBAT_CATEGORY)
+        if okCount and type(numStats) == "number" and numStats > 0 then
+            for i = 1, numStats do
+                local okRow, rowQty, skip, rowID = pcall(GetStatistic, STAT_COMBAT_CATEGORY, i)
+                if okRow and not skip and rowID == statID then
+                    statIndexCache[statID] = i
+                    local val = ParseStatisticNumber(rowQty)
+                    if val and val > 0 then
+                        return val
+                    end
+                    break
+                end
+            end
+        end
+    end
+    return nil
 end
 
 local function GetCLEUInfoFunc()
@@ -184,7 +329,22 @@ function ns:EnsureDB()
     ScoopifyDB.totalHealScoops = tonumber(ScoopifyDB.totalHealScoops) or 0
     ScoopifyDB.recordPlayer = tonumber(ScoopifyDB.recordPlayer) or 0
     ScoopifyDB.recordHeal = tonumber(ScoopifyDB.recordHeal) or 0
-    ScoopifyDB.schemaVersion = 2
+    if prevSchema < 3 then
+        ScoopifyDB.autoHideMenu = true
+        ScoopifyDB.showCharTotal = false
+        ScoopifyDB.showAccountTotal = false
+        ScoopifyDB.showRecords = false
+    end
+    if prevSchema < 4 then
+        ScoopifyDB.groupFilter = "smart"
+    end
+    if ScoopifyDB.colorScheme ~= "classic"
+        and ScoopifyDB.colorScheme ~= "velvet_rose"
+        and ScoopifyDB.colorScheme ~= "vivid_rose"
+    then
+        ScoopifyDB.colorScheme = DEFAULTS.colorScheme
+    end
+    ScoopifyDB.schemaVersion = 4
 end
 
 function ns:GetCharKey()
@@ -323,6 +483,8 @@ function ns:ResetCharacter()
     charData.healScoops = 0
     charData.record = 0
     charData.recordHeal = 0
+    charData.statHitBaseline = ReadBlizzardStatistic(STAT_LARGEST_HIT) or 0
+    charData.statHealBaseline = ReadBlizzardStatistic(STAT_LARGEST_HEAL) or 0
     self.sessionScoops = 0
     self:Print(string.format(L.RESET_CHAR_DONE, charData.name))
     self:NotifyVisuals()
@@ -330,6 +492,9 @@ end
 
 function ns:ResetAll()
     self:EnsureDB()
+    local _, currentKey = self:GetCharKey()
+    local currentHitStat = ReadBlizzardStatistic(STAT_LARGEST_HIT) or 0
+    local currentHealStat = ReadBlizzardStatistic(STAT_LARGEST_HEAL) or 0
     ScoopifyDB.totalScoops = 0
     ScoopifyDB.totalDamageScoops = 0
     ScoopifyDB.totalHealScoops = 0
@@ -338,7 +503,7 @@ function ns:ResetAll()
     ScoopifyDB.recordHeal = 0
     ScoopifyDB.recordHealChar = ""
     self.sessionScoops = 0
-    for _, charData in pairs(ScoopifyDB.characters) do
+    for key, charData in pairs(ScoopifyDB.characters) do
         if type(charData) == "table" then
             charData.currentScoops = 0
             charData.currentDamageScoops = 0
@@ -348,10 +513,113 @@ function ns:ResetAll()
             charData.healScoops = 0
             charData.record = 0
             charData.recordHeal = 0
+            if key == currentKey then
+                charData.statHitBaseline = currentHitStat
+                charData.statHealBaseline = currentHealStat
+            end
         end
     end
     self:Print(L.RESET_ALL_DONE)
     self:NotifyVisuals()
+end
+
+function ns:SyncRecordsFromStatistics(allowAnnounce)
+    if not ScoopifyDB then return false end
+    local charData = self:GetCharData()
+    local now = GetTime and GetTime() or 0
+    local changed = false
+    local dmgCharRec, dmgGlobalRec, dmgVal = false, false, nil
+    local healCharRec, healGlobalRec, healVal = false, false, nil
+
+    if ScoopifyDB.trackDamage ~= false then
+        local statHit = ReadBlizzardStatistic(STAT_LARGEST_HIT)
+        local baseline = tonumber(charData.statHitBaseline) or 0
+        if statHit and statHit > baseline and statHit > (charData.record or 0) then
+            charData.record = statHit
+            dmgCharRec = true
+            dmgVal = statHit
+            changed = true
+            if statHit > (ScoopifyDB.recordPlayer or 0) then
+                ScoopifyDB.recordPlayer = statHit
+                ScoopifyDB.recordChar = charData.name
+                dmgGlobalRec = true
+            end
+        end
+    end
+
+    if ScoopifyDB.trackHeal ~= false then
+        local statHeal = ReadBlizzardStatistic(STAT_LARGEST_HEAL)
+        local baseline = tonumber(charData.statHealBaseline) or 0
+        if statHeal and statHeal > baseline and statHeal > (charData.recordHeal or 0) then
+            charData.recordHeal = statHeal
+            healCharRec = true
+            healVal = statHeal
+            changed = true
+            if statHeal > (ScoopifyDB.recordHeal or 0) then
+                ScoopifyDB.recordHeal = statHeal
+                ScoopifyDB.recordHealChar = charData.name
+                healGlobalRec = true
+            end
+        end
+    end
+
+    if not changed then
+        return false
+    end
+
+    if allowAnnounce and ScoopifyDB.active then
+        local announceDmg = dmgCharRec and ((now - lastDamageCritTime) <= STAT_CRIT_WINDOW)
+        local announceHeal = healCharRec and ((now - lastHealCritTime) <= STAT_CRIT_WINDOW)
+
+        if announceDmg then
+            if batchTimer and critBatch.damageCount > 0 then
+                if critBatch.damageSum == 0 then
+                    critBatch.damageSum = dmgVal
+                end
+                critBatch.damageCharRecord = true
+                if dmgGlobalRec then critBatch.damageGlobalRecord = true end
+            else
+                if ScoopifyDB.chat then
+                    local label = (dmgGlobalRec and L.NEW_GLOBAL_RECORD or L.NEW_RECORD):match("^%s*(.-)%s*$")
+                    local color = self:GetChatColor("damage")
+                    local recColor = self:GetChatColor("record")
+                    print(color .. "[Scoopify]|r " .. recColor .. label .. "|r " .. self:FormatNumber(dmgVal))
+                end
+                if self.UI and self.UI.Flash then
+                    self.UI:Flash(true, "damage")
+                end
+                if ScoopifyDB.recordSoundId and ScoopifyDB.recordSoundId ~= "none" then
+                    self.Sounds:PlayForCrit(true, false, "damage")
+                end
+            end
+        end
+
+        if announceHeal then
+            if batchTimer and critBatch.healCount > 0 then
+                if critBatch.healSum == 0 then
+                    critBatch.healSum = healVal
+                end
+                critBatch.healCharRecord = true
+                if healGlobalRec then critBatch.healGlobalRecord = true end
+            else
+                if ScoopifyDB.chat then
+                    local label = (healGlobalRec and L.NEW_GLOBAL_HEAL_RECORD or L.NEW_HEAL_RECORD):match("^%s*(.-)%s*$")
+                    local healColor = self:GetChatColor("heal")
+                    local recColor = self:GetChatColor("record")
+                    print(healColor .. "[Scoopify]|r " .. recColor .. label .. "|r " .. self:FormatNumber(healVal))
+                end
+                if self.UI and self.UI.Flash then
+                    self.UI:Flash(true, "heal")
+                end
+                if ScoopifyDB.recordSoundId and ScoopifyDB.recordSoundId ~= "none" then
+                    self.Sounds:PlayForCrit(true, false, "heal")
+                end
+            end
+        end
+    end
+
+    self:NotifyVisuals()
+    return true
 end
 
 function ns:TestCrit(kind)
@@ -400,7 +668,8 @@ end
 
 local function PrintBatchLine(kind, count, sum, isCharRec, isGlobalRec, charData)
     if count <= 0 or not ScoopifyDB.chat then return end
-    local color = (kind == "heal") and "|cff4ce68a" or (ScoopifyDB.color or DEFAULTS.color)
+    local color = ns:GetChatColor(kind)
+    local recColor = ns:GetChatColor("record")
     local baseText
     if kind == "heal" then
         baseText = count == 1 and L.CRIT_HEAL_SINGLE or string.format(L.CRIT_HEAL_MULTI, count)
@@ -417,10 +686,10 @@ local function PrintBatchLine(kind, count, sum, isCharRec, isGlobalRec, charData
     local recordText = ""
     if isGlobalRec then
         local label = (kind == "heal") and L.NEW_GLOBAL_HEAL_RECORD or L.NEW_GLOBAL_RECORD
-        recordText = "|cffFFD100" .. label .. "|r" .. color
+        recordText = recColor .. label .. "|r" .. color
     elseif isCharRec then
         local label = (kind == "heal") and L.NEW_HEAL_RECORD or L.NEW_RECORD
-        recordText = "|cffFFD100" .. label .. "|r" .. color
+        recordText = recColor .. label .. "|r" .. color
     end
     local curVal = (kind == "heal") and charData.currentHealScoops or charData.currentDamageScoops
     local charVal = (kind == "heal") and charData.healScoops or charData.damageScoops
@@ -435,9 +704,12 @@ local function PrintBatchLine(kind, count, sum, isCharRec, isGlobalRec, charData
 end
 
 local function FlushMessages()
-    batchTimer = nil
     local dmgCount = critBatch.damageCount
     local healCount = critBatch.healCount
+    if (dmgCount > 0 and critBatch.damageSum == 0) or (healCount > 0 and critBatch.healSum == 0) then
+        ns:SyncRecordsFromStatistics(true)
+    end
+    batchTimer = nil
     local totalCount = dmgCount + healCount
     if totalCount <= 0 then return end
 
@@ -496,8 +768,10 @@ function ns:RegisterCrit(amount, kind)
 
     local charData = self:GetCharData()
     local isRecord = false
+    local now = GetTime and GetTime() or 0
 
     if kind == "heal" then
+        lastHealCritTime = now
         critBatch.healCount = critBatch.healCount + 1
         if amount and amount > 0 then
             critBatch.healSum = critBatch.healSum + amount
@@ -514,6 +788,7 @@ function ns:RegisterCrit(amount, kind)
             end
         end
     else
+        lastDamageCritTime = now
         critBatch.damageCount = critBatch.damageCount + 1
         if amount and amount > 0 then
             critBatch.damageSum = critBatch.damageSum + amount
@@ -531,7 +806,6 @@ function ns:RegisterCrit(amount, kind)
         end
     end
 
-    local now = GetTime and GetTime() or 0
     if (now - lastSoundTime) > SOUND_THROTTLE then
         self.Sounds:PlayForCrit(isRecord, false, kind)
         lastSoundTime = now
@@ -585,7 +859,363 @@ local function IsGroupUnit(unit)
     return type(unit) == "string" and (unit:match("^party%d+$") ~= nil or unit:match("^raid%d+$") ~= nil)
 end
 
-local function HandleUnitCombat(unit, action, flag, amount)
+local function DebugLog(msg)
+    if debugMode then
+        ns:Print("|cffaaaaaa[Debug]|r " .. tostring(msg))
+    end
+end
+
+local function HasSchoolOverlap(maskA, maskB)
+    if not maskA or maskA == 0 or not maskB or maskB == 0 then
+        return true
+    end
+    if bit and bit.band then
+        return bit.band(maskA, maskB) ~= 0
+    end
+    local a, b = math.floor(maskA), math.floor(maskB)
+    while a > 0 and b > 0 do
+        if (a % 2 == 1) and (b % 2 == 1) then
+            return true
+        end
+        a = math.floor(a / 2)
+        b = math.floor(b / 2)
+    end
+    return false
+end
+
+local function GetPlayerClassFile()
+    if UnitClass then
+        local _, classFile = UnitClass("player")
+        if classFile then return classFile end
+    end
+    return nil
+end
+
+local function GetPlayerClassSchoolMask()
+    local classFile = GetPlayerClassFile()
+    return (classFile and CLASS_DAMAGE_SCHOOLS[classFile]) or SCHOOL_ALL
+end
+
+local function ParseSchoolsFromDescription(desc)
+    if type(desc) ~= "string" or desc == "" then return 0 end
+    local lower = desc:lower()
+    local mask = 0
+    if lower:find("physical", 1, true)
+        or lower:find("k\195\182rperlich", 1, true)
+        or lower:find("weapon damage", 1, true)
+        or lower:find("waffenschaden", 1, true)
+        or lower:find("attack power", 1, true)
+        or lower:find("angriffskraft", 1, true) then
+        mask = mask + SCHOOL_PHYSICAL
+    end
+    if lower:find("holy", 1, true) or lower:find("heilig", 1, true) then
+        mask = mask + SCHOOL_HOLY
+    end
+    if lower:find("fire", 1, true) or lower:find("feuer", 1, true) then
+        mask = mask + SCHOOL_FIRE
+    end
+    if lower:find("nature", 1, true) or lower:find("natur", 1, true) then
+        mask = mask + SCHOOL_NATURE
+    end
+    if lower:find("frost", 1, true) then
+        mask = mask + SCHOOL_FROST
+    end
+    if lower:find("shadow", 1, true) or lower:find("schatten", 1, true) then
+        mask = mask + SCHOOL_SHADOW
+    end
+    if lower:find("arcane", 1, true) or lower:find("arkan", 1, true) then
+        mask = mask + SCHOOL_ARCANE
+    end
+    return mask
+end
+
+local function ClassifySpell(spellID)
+    spellID = ReadNumber(spellID)
+    if not spellID then
+        return {
+            name = "?",
+            isDamage = true,
+            isHeal = true,
+            isMultiTarget = false,
+            schoolMask = GetPlayerClassSchoolMask(),
+        }
+    end
+    if spellInfoCache[spellID] then
+        return spellInfoCache[spellID]
+    end
+
+    local name = nil
+    local desc = nil
+    local harmful = nil
+    local helpful = nil
+
+    if C_Spell then
+        if C_Spell.GetSpellName then
+            local ok, n = pcall(C_Spell.GetSpellName, spellID)
+            if ok then name = ReadValue(n) end
+        end
+        if C_Spell.IsSpellHarmful then
+            local ok, h = pcall(C_Spell.IsSpellHarmful, spellID)
+            if ok then harmful = ReadValue(h) end
+        end
+        if C_Spell.IsSpellHelpful then
+            local ok, h = pcall(C_Spell.IsSpellHelpful, spellID)
+            if ok then helpful = ReadValue(h) end
+        end
+        if C_Spell.GetSpellDescription then
+            local ok, d = pcall(C_Spell.GetSpellDescription, spellID)
+            if ok then desc = ReadValue(d) end
+        end
+    end
+
+    local lower = type(desc) == "string" and desc:lower() or ""
+    local mentionsDamage = lower:find("damage", 1, true) ~= nil
+        or lower:find("schaden", 1, true) ~= nil
+        or lower:find("weapon", 1, true) ~= nil
+        or lower:find("waffe", 1, true) ~= nil
+    local mentionsHeal = lower:find("heal", 1, true) ~= nil
+        or lower:find("heilt", 1, true) ~= nil
+        or lower:find("heilung", 1, true) ~= nil
+        or lower:find("gesundheit", 1, true) ~= nil
+        or lower:find("health", 1, true) ~= nil
+    local isMultiTarget = lower:find("nearby", 1, true) ~= nil
+        or lower:find("chain", 1, true) ~= nil
+        or lower:find("jumps", 1, true) ~= nil
+        or lower:find("all enemies", 1, true) ~= nil
+        or lower:find("all party", 1, true) ~= nil
+        or lower:find("all friendly", 1, true) ~= nil
+        or lower:find("springt", 1, true) ~= nil
+        or lower:find("in der n\195\164he", 1, true) ~= nil
+        or lower:find("alle feinde", 1, true) ~= nil
+        or lower:find("alle gruppenmitglieder", 1, true) ~= nil
+        or lower:find("mehrere", 1, true) ~= nil
+
+    local isDamage = (harmful == true) or mentionsDamage
+    local isHeal = (helpful == true) or mentionsHeal
+
+    -- Unknown/uncached spell fallback: if neither API gave any signal, stay permissive
+    if harmful == nil and helpful == nil and lower == "" then
+        isDamage = true
+        isHeal = true
+    end
+
+    local schoolMask = ParseSchoolsFromDescription(desc)
+    if schoolMask == 0 then
+        schoolMask = GetPlayerClassSchoolMask()
+    end
+
+    local info = {
+        name = name or ("#" .. tostring(spellID)),
+        isDamage = isDamage,
+        isHeal = isHeal,
+        isMultiTarget = isMultiTarget,
+        schoolMask = schoolMask,
+    }
+    -- Cache once spell metadata/description is loaded
+    if lower ~= "" or (harmful ~= nil and helpful ~= nil) then
+        spellInfoCache[spellID] = info
+    end
+    return info
+end
+
+local function PrunePendingCasts(list, now)
+    local writeIdx = 1
+    for i = 1, #list do
+        local entry = list[i]
+        if entry.expires >= now and entry.uses > 0 then
+            list[writeIdx] = entry
+            writeIdx = writeIdx + 1
+        end
+    end
+    for i = writeIdx, #list do
+        list[i] = nil
+    end
+end
+
+local function RecordPlayerSpellSent(targetName, castGUID)
+    castGUID = ReadValue(castGUID)
+    if not castGUID then return end
+    local cleanTarget = ReadValue(targetName)
+    if type(cleanTarget) == "string" and cleanTarget ~= "" then
+        castTargetsByGUID[castGUID] = cleanTarget
+    end
+end
+
+local function RecordPlayerSpellSucceeded(castGUID, spellID)
+    local now = GetTime and GetTime() or 0
+    lastPlayerSpellCastTime = now
+
+    local targetName = nil
+    castGUID = ReadValue(castGUID)
+    if castGUID and castTargetsByGUID[castGUID] then
+        targetName = castTargetsByGUID[castGUID]
+        castTargetsByGUID[castGUID] = nil
+    end
+
+    local info = ClassifySpell(spellID)
+    if info.isDamage then
+        PrunePendingCasts(pendingDamageCasts, now)
+        pendingDamageCasts[#pendingDamageCasts + 1] = {
+            time = now,
+            expires = now + DAMAGE_SPELL_WINDOW,
+            schoolMask = info.schoolMask,
+            uses = 1,
+            name = info.name,
+        }
+    end
+    if info.isHeal then
+        PrunePendingCasts(pendingHealCasts, now)
+        pendingHealCasts[#pendingHealCasts + 1] = {
+            time = now,
+            expires = now + HEAL_CAST_WINDOW,
+            targetName = targetName,
+            multi = info.isMultiTarget,
+            uses = info.isMultiTarget and 8 or 1,
+            name = info.name,
+        }
+    end
+end
+
+local function RecordPlayerChannelStart(spellID)
+    local info = ClassifySpell(spellID)
+    activeChannel = {
+        isDamage = info.isDamage,
+        isHeal = info.isHeal,
+        schoolMask = info.schoolMask,
+        name = info.name,
+    }
+    channelGraceUntil = 0
+end
+
+local function RecordPlayerChannelStop()
+    if activeChannel then
+        local now = GetTime and GetTime() or 0
+        channelGraceUntil = now + CHANNEL_GRACE_WINDOW
+    end
+end
+
+local function GetActiveChannel(now)
+    if not activeChannel then return nil end
+    if channelGraceUntil > 0 and now > channelGraceUntil then
+        activeChannel = nil
+        channelGraceUntil = 0
+        return nil
+    end
+    return activeChannel
+end
+
+local function MatchSmartGroupDamage(schoolMask)
+    local now = GetTime and GetTime() or 0
+    local classMask = GetPlayerClassSchoolMask()
+    local classFile = GetPlayerClassFile()
+
+    -- 1) Active harmful channel (e.g. Mind Flay, Arcane Missiles, Blizzard, Volley)
+    local ch = GetActiveChannel(now)
+    if ch and ch.isDamage and HasSchoolOverlap(schoolMask, ch.schoolMask) then
+        return true, "channel:" .. ch.name
+    end
+
+    -- 2) Pending harmful spell cast matching this exact school (consumes 1 slot per crit)
+    PrunePendingCasts(pendingDamageCasts, now)
+    for i = 1, #pendingDamageCasts do
+        local cast = pendingDamageCasts[i]
+        if HasSchoolOverlap(schoolMask, cast.schoolMask) then
+            cast.uses = cast.uses - 1
+            return true, "cast:" .. cast.name
+        end
+    end
+
+    -- 3) Active melee auto-attack (Physical only, paced by actual weapon attack speed)
+    if isAutoAttacking and HasSchoolOverlap(schoolMask, SCHOOL_PHYSICAL) then
+        local mainSpeed, offSpeed = 2.0, nil
+        if UnitAttackSpeed then
+            local m, o = UnitAttackSpeed("player")
+            m = ReadNumber(m)
+            o = ReadNumber(o)
+            if m and m > 0 then mainSpeed = m end
+            if o and o > 0 then offSpeed = o end
+        end
+        local baseSpeed = (offSpeed and offSpeed > 0) and math.min(mainSpeed, offSpeed) * 0.55 or (mainSpeed * 0.65)
+        local minInterval = math.max(0.45, baseSpeed)
+        if (now - lastAutoAttackCritTime) >= minInterval then
+            lastAutoAttackCritTime = now
+            return true, "auto-attack"
+        end
+        return false, "auto-attack-paced"
+    end
+
+    -- 4) Active ranged Auto Shot (Hunter: Physical) or Wand Shoot (Caster: magic schools)
+    if isAutoRepeating then
+        local repeatMask = (classFile == "HUNTER") and SCHOOL_PHYSICAL or SCHOOL_MAGIC
+        if HasSchoolOverlap(schoolMask, repeatMask) then
+            local rangedSpeed = 1.6
+            if UnitAttackSpeed then
+                local _, _, r = UnitAttackSpeed("player")
+                r = ReadNumber(r)
+                if r and r > 0 then rangedSpeed = r end
+            end
+            local minInterval = math.max(0.5, rangedSpeed * 0.65)
+            if (now - lastAutoRepeatCritTime) >= minInterval then
+                lastAutoRepeatCritTime = now
+                return true, "auto-repeat"
+            end
+            return false, "auto-repeat-paced"
+        end
+    end
+
+    -- 5) Tank / solo-aggro fallback (only if school matches player's class and not pure-caster physical)
+    local isTargetOfTarget = UnitIsUnit and UnitIsUnit("targettarget", "player")
+    if isTargetOfTarget and HasSchoolOverlap(schoolMask, classMask) then
+        if schoolMask == SCHOOL_PHYSICAL and not isAutoAttacking and classFile ~= "WARRIOR" and classFile ~= "ROGUE" and classFile ~= "HUNTER" and classFile ~= "PALADIN" and classFile ~= "DRUID" then
+            return false, "caster-physical-ignored"
+        end
+        return true, "aggro-class-match"
+    end
+
+    return false, "no-matching-action"
+end
+
+local function MatchSmartGroupHeal(unit)
+    local now = GetTime and GetTime() or 0
+
+    -- 1) Active healing channel (e.g. Tranquility, Penance)
+    local ch = GetActiveChannel(now)
+    if ch and ch.isHeal then
+        return true, "heal-channel:" .. ch.name
+    end
+
+    -- 2) Pending helpful spell cast (supports mouseover / raid frames on party1..4 & raid1..40)
+    PrunePendingCasts(pendingHealCasts, now)
+    if #pendingHealCasts == 0 then
+        return false, "no-heal-cast"
+    end
+
+    local unitName = UnitName and ReadValue(UnitName(unit)) or nil
+
+    -- First pass: exact target name match from UNIT_SPELLCAST_SENT
+    if unitName and unitName ~= "" then
+        for i = 1, #pendingHealCasts do
+            local cast = pendingHealCasts[i]
+            if cast.targetName and cast.targetName == unitName then
+                cast.uses = cast.uses - 1
+                return true, "heal-target:" .. cast.name
+            end
+        end
+    end
+
+    -- Second pass: multi-target heal (Chain Heal, Prayer of Healing) or cast without target name
+    for i = 1, #pendingHealCasts do
+        local cast = pendingHealCasts[i]
+        if cast.multi or not cast.targetName or (now - cast.time) <= 0.35 then
+            cast.uses = cast.uses - 1
+            return true, "heal-cast:" .. cast.name
+        end
+    end
+
+    return false, "heal-target-mismatch"
+end
+
+local function HandleUnitCombat(unit, action, flag, amount, schoolMask)
     if not ScoopifyDB or not ScoopifyDB.active then return end
     if ns:IsCLEUActive() then return end
 
@@ -595,19 +1225,32 @@ local function HandleUnitCombat(unit, action, flag, amount)
     unit = ReadValue(unit)
     action = ReadValue(action)
     if not unit or not action then return end
+    schoolMask = ReadNumber(schoolMask)
 
     if action == "WOUND" then
         if ScoopifyDB.trackDamage == false then return end
         if unit ~= "target" then return end
         if UnitAffectingCombat and not UnitAffectingCombat("player") then return end
 
-        if ScoopifyDB.groupFilter == "always" then
+        local inGroup = IsInGroup and IsInGroup()
+        local filter = ScoopifyDB.groupFilter or "smart"
+
+        if not inGroup or filter == "always" then
+            DebugLog("WOUND CRIT target school=" .. tostring(schoolMask or "?") .. " -> COUNT (" .. (inGroup and "always" or "solo") .. ")")
             ns:RegisterCrit(ReadNumber(amount), "damage")
-        else
-            local inGroup = IsInGroup and IsInGroup()
+        elseif filter == "aggro" then
             local isTargetOfTarget = UnitIsUnit and UnitIsUnit("targettarget", "player")
             local hasTargetOfTarget = UnitExists and UnitExists("targettarget")
-            if not inGroup or isTargetOfTarget or not hasTargetOfTarget then
+            if isTargetOfTarget or not hasTargetOfTarget then
+                DebugLog("WOUND CRIT target school=" .. tostring(schoolMask or "?") .. " -> COUNT (aggro)")
+                ns:RegisterCrit(ReadNumber(amount), "damage")
+            else
+                DebugLog("WOUND CRIT target school=" .. tostring(schoolMask or "?") .. " -> SKIP (aggro)")
+            end
+        else
+            local matched, reason = MatchSmartGroupDamage(schoolMask)
+            DebugLog("WOUND CRIT target school=" .. tostring(schoolMask or "?") .. (matched and " -> COUNT (" or " -> SKIP (") .. tostring(reason) .. ")")
+            if matched then
                 ns:RegisterCrit(ReadNumber(amount), "damage")
             end
         end
@@ -627,16 +1270,27 @@ local function HandleUnitCombat(unit, action, flag, amount)
             return
         end
 
+        local filter = ScoopifyDB.groupFilter or "smart"
         if not inGroup then
             if isSelf or isFriendlyTarget or isPet then
+                DebugLog("HEAL CRIT " .. unit .. " -> COUNT (solo)")
                 ns:RegisterCrit(ReadNumber(amount), "heal")
             end
-        elseif ScoopifyDB.groupFilter == "always" then
+        elseif filter == "always" then
+            DebugLog("HEAL CRIT " .. unit .. " -> COUNT (always)")
             ns:RegisterCrit(ReadNumber(amount), "heal")
-        else
-            -- Conservative group mode: count heals shortly after the player finishes casting a spell
+        elseif filter == "aggro" then
             local now = GetTime and GetTime() or 0
             if (isSelf or isFriendlyTarget or isPet) and (now - lastPlayerSpellCastTime) <= HEAL_CAST_WINDOW then
+                DebugLog("HEAL CRIT " .. unit .. " -> COUNT (aggro-cast)")
+                ns:RegisterCrit(ReadNumber(amount), "heal")
+            else
+                DebugLog("HEAL CRIT " .. unit .. " -> SKIP (aggro)")
+            end
+        else
+            local matched, reason = MatchSmartGroupHeal(unit)
+            DebugLog("HEAL CRIT " .. unit .. (matched and " -> COUNT (" or " -> SKIP (") .. tostring(reason) .. ")")
+            if matched then
                 ns:RegisterCrit(ReadNumber(amount), "heal")
             end
         end
@@ -646,11 +1300,24 @@ end
 local eventFrame = CreateFrame("Frame")
 eventFrame:RegisterEvent("ADDON_LOADED")
 eventFrame:RegisterEvent("PLAYER_LOGIN")
+eventFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
+eventFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
+eventFrame:RegisterEvent("PLAYER_ENTER_COMBAT")
+eventFrame:RegisterEvent("PLAYER_LEAVE_COMBAT")
+eventFrame:RegisterEvent("START_AUTOREPEAT_SPELL")
+eventFrame:RegisterEvent("STOP_AUTOREPEAT_SPELL")
 eventFrame:RegisterEvent("UNIT_COMBAT")
+pcall(eventFrame.RegisterEvent, eventFrame, "CRITERIA_UPDATE")
 if eventFrame.RegisterUnitEvent then
+    eventFrame:RegisterUnitEvent("UNIT_SPELLCAST_SENT", "player")
     eventFrame:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
+    eventFrame:RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_START", "player")
+    eventFrame:RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_STOP", "player")
 else
+    eventFrame:RegisterEvent("UNIT_SPELLCAST_SENT")
     eventFrame:RegisterEvent("UNIT_SPELLCAST_SUCCEEDED")
+    eventFrame:RegisterEvent("UNIT_SPELLCAST_CHANNEL_START")
+    eventFrame:RegisterEvent("UNIT_SPELLCAST_CHANNEL_STOP")
 end
 
 local function TryRegisterCLEU()
@@ -678,6 +1345,7 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
         if UnitGUID then
             playerGUID = UnitGUID("player")
         end
+        ns:SyncRecordsFromStatistics(false)
         local charData = ns:GetCharData()
         ns:NotifyVisuals()
         ns:Print(string.format(
@@ -686,10 +1354,46 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
             ns:FormatNumber(charData.scoops),
             ns:FormatNumber(ScoopifyDB.totalScoops)
         ))
+    elseif event == "PLAYER_ENTERING_WORLD" then
+        ns:SyncRecordsFromStatistics(false)
+    elseif event == "CRITERIA_UPDATE" then
+        ns:SyncRecordsFromStatistics(true)
+    elseif event == "PLAYER_REGEN_ENABLED" then
+        isAutoAttacking = false
+        isAutoRepeating = false
+        activeChannel = nil
+        channelGraceUntil = 0
+        pendingDamageCasts = {}
+        pendingHealCasts = {}
+        castTargetsByGUID = {}
+        ns:SyncRecordsFromStatistics(true)
+    elseif event == "PLAYER_ENTER_COMBAT" then
+        isAutoAttacking = true
+    elseif event == "PLAYER_LEAVE_COMBAT" then
+        isAutoAttacking = false
+    elseif event == "START_AUTOREPEAT_SPELL" then
+        isAutoRepeating = true
+    elseif event == "STOP_AUTOREPEAT_SPELL" then
+        isAutoRepeating = false
+    elseif event == "UNIT_SPELLCAST_SENT" then
+        local unit, targetName, castGUID = ...
+        if ReadValue(unit) == "player" then
+            RecordPlayerSpellSent(targetName, castGUID)
+        end
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
+        local unit, castGUID, spellID = ...
+        if ReadValue(unit) == "player" then
+            RecordPlayerSpellSucceeded(castGUID, spellID)
+        end
+    elseif event == "UNIT_SPELLCAST_CHANNEL_START" then
+        local unit, _, spellID = ...
+        if ReadValue(unit) == "player" then
+            RecordPlayerChannelStart(spellID)
+        end
+    elseif event == "UNIT_SPELLCAST_CHANNEL_STOP" then
         local unit = ReadValue((...))
         if unit == "player" then
-            lastPlayerSpellCastTime = GetTime and GetTime() or 0
+            RecordPlayerChannelStop()
         end
     elseif event == "COMBAT_LOG_EVENT_UNFILTERED" then
         HandleCLEU()
@@ -750,6 +1454,29 @@ SlashCmdList["SCOOPIFY"] = function(rawMsg)
         end
         ns:Print(L.TT_SOUND_MODE .. ": " .. ns.Sounds:GetModeLabel(ScoopifyDB.soundMode))
         ns:NotifyVisuals()
+    elseif cmd == "theme" or cmd == "scheme" then
+        local arg = rest:lower()
+        if arg == "" then
+            local cur = ns:GetColorScheme()
+            if cur == "classic" then
+                ScoopifyDB.colorScheme = "velvet_rose"
+            elseif cur == "velvet_rose" then
+                ScoopifyDB.colorScheme = "vivid_rose"
+            else
+                ScoopifyDB.colorScheme = "classic"
+            end
+        elseif arg == "classic" or arg == "default" then
+            ScoopifyDB.colorScheme = "classic"
+        elseif arg == "velvet" or arg == "velvet_rose" or arg == "velvetrose" or arg == "rose" then
+            ScoopifyDB.colorScheme = "velvet_rose"
+        elseif arg == "vivid" or arg == "vivid_rose" or arg == "vividrose" then
+            ScoopifyDB.colorScheme = "vivid_rose"
+        else
+            ns:Print("Color Schemes: classic | velvet | vivid")
+            return
+        end
+        ns:Print(string.format(L.SCHEME_CHANGED_MSG, ns:GetColorSchemeLabel()))
+        ns:NotifyVisuals()
     elseif cmd == "addsound" then
         local filePart, namePart = rest:match("^(%S+)%s*(.-)$")
         local entry, err = ns.Sounds:AddCustom(filePart, namePart)
@@ -759,6 +1486,9 @@ SlashCmdList["SCOOPIFY"] = function(rawMsg)
             ns:Print(string.format(L.CUSTOM_ADDED, entry.name, entry.path or tostring(entry.kit)))
             ns:NotifyVisuals()
         end
+    elseif cmd == "debug" then
+        debugMode = not debugMode
+        ns:Print(debugMode and L.DEBUG_ON_MSG or L.DEBUG_OFF_MSG)
     elseif cmd == "reset" then
         local target = rest:lower()
         if target == "" or target == "current" or target == "session" then

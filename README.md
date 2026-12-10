@@ -44,6 +44,7 @@ Both `/scoopify` and `/scoop` work:
 | `/scoop stats` | Print character and account-wide statistics in chat |
 | `/scoop test` | Preview the active sound and HUD flash without incrementing counters |
 | `/scoop mode single\|random\|char` | Switch sound playback mode |
+| `/scoop theme [classic\|velvet\|vivid]` | Switch HUD color scheme (`Classic` / `Velvet Rose` / `Vivid Rose`) |
 | `/scoop addsound <file> [name]` | Register a custom file from `Scoopify\sounds\` or a SoundKit ID |
 | `/scoop reset` / `reset current` | Reset the current counter only (keeps character & account totals) |
 | `/scoop reset char` | Reset current character counter and record (keeps account total) |
