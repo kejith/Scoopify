@@ -1044,12 +1044,17 @@ function ns:RegisterCrit(amount, kind, meta)
     end
     if (isRecord or isSpellRecord) and ScoopifyDB.showRecordBanner ~= false and self.UI and self.UI.ShowRecordBanner then
         self.UI:ShowRecordBanner(kind, spellName, amount, destName, spellID)
+    elseif (self.currentStreak == 3 or self.currentStreak == 5 or self.currentStreak == 10)
+        and ScoopifyDB.showRecordBanner ~= false and self.UI and self.UI.ShowStreakBanner
+    then
+        self.UI:ShowStreakBanner(self.currentStreak)
     end
 
+    local isMilestone = (self.currentStreak == 3 or self.currentStreak == 5 or self.currentStreak == 10)
     local throttle = tonumber(ScoopifyDB.soundThrottle)
     if throttle == nil then throttle = DEFAULT_SOUND_THROTTLE end
     local chance = tonumber(ScoopifyDB.soundChance) or 100
-    local passesChance = isRecord or chance >= 100 or (math.random(1, 100) <= chance)
+    local passesChance = isRecord or isMilestone or chance >= 100 or (math.random(1, 100) <= chance)
     if ShouldPlaySoundInContext() and passesChance and (now - lastSoundTime) >= throttle then
         self.Sounds:PlayForCrit(isRecord, false, kind)
         lastSoundTime = now

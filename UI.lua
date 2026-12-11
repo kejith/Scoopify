@@ -396,6 +396,11 @@ healText:SetJustifyH("LEFT")
 if healText.SetWordWrap then healText:SetWordWrap(false) end
 healText:Hide()
 
+local streakText = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+streakText:SetJustifyH("LEFT")
+if streakText.SetWordWrap then streakText:SetWordWrap(false) end
+streakText:Hide()
+
 -- Optional Row 2: Crit Records (off by default, shown in tooltip)
 local recordsLeft = frame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 recordsLeft:SetJustifyH("LEFT")
@@ -663,6 +668,15 @@ function UI:Layout()
         statItems[#statItems + 1] = healText
     else
         healText:Hide()
+    end
+
+    if ScoopifyDB.showStreak == true then
+        streakText:SetText(scheme.totalHex .. L.HUD_STREAK_LABEL .. ":|r " .. scheme.valueHex .. tostring(ns.currentStreak or 0) .. "x|r")
+        streakText:SetAlpha(statAlpha)
+        streakText:Show()
+        statItems[#statItems + 1] = streakText
+    else
+        streakText:Hide()
     end
 
     local leftStart = PAD + 14 + 6
@@ -1090,6 +1104,18 @@ function UI:ShowRecordBanner(kind, spellName, amount, destName, spellID)
     b.detail:SetText(line)
     b:SetAlpha(1)
     bannerHideAt = (GetTime and GetTime() or 0) + 3.0
+    b:Show()
+end
+
+function UI:ShowStreakBanner(streak)
+    local b = EnsureRecordBanner()
+    b.icon:SetTexture("Interface\\AddOns\\Scoopify\\Media\\Icon")
+    b.title:SetText(string.format(L.BANNER_STREAK, streak or 0))
+    b.title:SetTextColor(1.0, 0.72, 0.20)
+    SetBackdropTint(b, { 0.12, 0.06, 0.03, 0.94 }, { 1.0, 0.72, 0.20, 0.95 })
+    b.detail:SetText(L.ADDON_TITLE)
+    b:SetAlpha(1)
+    bannerHideAt = (GetTime and GetTime() or 0) + 2.2
     b:Show()
 end
 

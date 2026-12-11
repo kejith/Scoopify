@@ -121,6 +121,13 @@ local function ShowSoundPopup(anchor, items, selectedId, onSelect)
         popupMenu.scrollHint = popupMenu:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         popupMenu.scrollHint:SetPoint("BOTTOM", 0, 3)
         popupMenu.scrollHint:Hide()
+
+        local searchBox = CreateFrame("EditBox", nil, popupMenu, "InputBoxTemplate")
+        searchBox:SetSize(WIDTH - 20, 20)
+        searchBox:SetPoint("TOPLEFT", popupMenu, "TOPLEFT", 12, -6)
+        if searchBox.SetAutoFocus then searchBox:SetAutoFocus(false) end
+        searchBox:Hide()
+        popupMenu.searchBox = searchBox
     end
 
     if popupMenu:IsShown() and popupMenu.owner == anchor then
@@ -128,13 +135,15 @@ local function ShowSoundPopup(anchor, items, selectedId, onSelect)
         return
     end
     popupMenu.owner = anchor
-    popupMenu.items = items or {}
+    popupMenu.allItems = items or {}
+    popupMenu.items = popupMenu.allItems
     popupMenu.selectedId = selectedId
     popupMenu.onSelect = onSelect
     popupMenu.scrollOffset = 0
 
-    local visibleCount = math.min(#popupMenu.items, MAX_VISIBLE)
-    local needsScroll = #popupMenu.items > MAX_VISIBLE
+    local showSearch = #popupMenu.allItems > MAX_VISIBLE
+    local topOffset = showSearch and 30 or 4
+    local visibleCount = math.min(#popupMenu.allItems, MAX_VISIBLE)
     local scheme = ns.GetColorScheme and ns:GetColorScheme() or "classic"
     local selHex = (scheme == "velvet_rose" and "|cffF5C2D1* ")
         or (scheme == "vivid_rose" and "|cffFFE2B8* ")
@@ -142,12 +151,13 @@ local function ShowSoundPopup(anchor, items, selectedId, onSelect)
 
     local function RenderPopupRows()
         local list = popupMenu.items
+        local needsScroll = #list > MAX_VISIBLE
         local maxOff = math.max(0, #list - MAX_VISIBLE)
         if popupMenu.scrollOffset < 0 then popupMenu.scrollOffset = 0 end
         if popupMenu.scrollOffset > maxOff then popupMenu.scrollOffset = maxOff end
 
         for _, row in ipairs(popupMenu.rows) do row:Hide() end
-        for i = 1, visibleCount do
+        for i = 1, math.min(#list, MAX_VISIBLE) do
             local item = list[popupMenu.scrollOffset + i]
             local row = popupMenu.rows[i]
             if not row then
@@ -170,8 +180,8 @@ local function ShowSoundPopup(anchor, items, selectedId, onSelect)
             end
             if item then
                 row:ClearAllPoints()
-                row:SetPoint("TOPLEFT", popupMenu, "TOPLEFT", 4, -4 - (i - 1) * ROW_HEIGHT)
-                row:SetPoint("TOPRIGHT", popupMenu, "TOPRIGHT", -4, -4 - (i - 1) * ROW_HEIGHT)
+                row:SetPoint("TOPLEFT", popupMenu, "TOPLEFT", 4, -topOffset - (i - 1) * ROW_HEIGHT)
+                row:SetPoint("TOPRIGHT", popupMenu, "TOPRIGHT", -4, -topOffset - (i - 1) * ROW_HEIGHT)
                 local isSelected = (item.id == popupMenu.selectedId)
                 row.label:SetText((isSelected and selHex or "  ") .. item.name .. (isSelected and "|r" or ""))
                 row:SetScript("OnClick", function()
@@ -184,7 +194,7 @@ local function ShowSoundPopup(anchor, items, selectedId, onSelect)
         if needsScroll then
             popupMenu.scrollHint:SetText(string.format("%d-%d / %d (scroll)",
                 popupMenu.scrollOffset + 1,
-                math.min(#list, popupMenu.scrollOffset + visibleCount),
+                math.min(#list, popupMenu.scrollOffset + MAX_VISIBLE),
                 #list))
             popupMenu.scrollHint:Show()
         else
@@ -192,15 +202,38 @@ local function ShowSoundPopup(anchor, items, selectedId, onSelect)
         end
     end
 
+    if showSearch and popupMenu.searchBox then
+        popupMenu.searchBox:SetText("")
+        popupMenu.searchBox:Show()
+        popupMenu.searchBox:SetScript("OnTextChanged", function(self)
+            local q = (self:GetText() or ""):lower():match("^%s*(.-)%s*$")
+            if q == "" then
+                popupMenu.items = popupMenu.allItems
+            else
+                local out = {}
+                for _, it in ipairs(popupMenu.allItems) do
+                    if (it.name or ""):lower():find(q, 1, true) then
+                        out[#out + 1] = it
+                    end
+                end
+                popupMenu.items = out
+            end
+            popupMenu.scrollOffset = 0
+            RenderPopupRows()
+        end)
+    elseif popupMenu.searchBox then
+        popupMenu.searchBox:Hide()
+    end
+
     popupMenu:SetScript("OnMouseWheel", function(_, delta)
-        if not needsScroll then return end
+        if #popupMenu.items <= MAX_VISIBLE then return end
         popupMenu.scrollOffset = popupMenu.scrollOffset - (delta > 0 and 3 or -3)
         RenderPopupRows()
     end)
 
     RenderPopupRows()
     ApplyPopupTheme()
-    popupMenu:SetSize(WIDTH, visibleCount * ROW_HEIGHT + (needsScroll and 22 or 8))
+    popupMenu:SetSize(WIDTH, topOffset + visibleCount * ROW_HEIGHT + (showSearch and 20 or 8))
     popupMenu:ClearAllPoints()
     popupMenu:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -2)
     popupMenu:Show()
@@ -412,8 +445,11 @@ local function RebuildPoolCheckboxes()
     local rowHeight = 22
     local index = 0
 
+    local hasLSM = false
     for _, entry in ipairs(list) do
-        if not entry.isLSM then
+        if entry.isLSM then
+            hasLSM = true
+        else
             index = index + 1
             local cb = poolContainer.checks[index]
             if not cb then
@@ -438,7 +474,22 @@ local function RebuildPoolCheckboxes()
     end
 
     local totalRows = math.max(1, math.ceil(index / cols))
-    poolContainer:SetHeight(totalRows * rowHeight + 4)
+    local extraH = 4
+    if hasLSM then
+        if not poolContainer.lsmNote then
+            poolContainer.lsmNote = poolContainer:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+            poolContainer.lsmNote:SetJustifyH("LEFT")
+            poolContainer.lsmNote:SetWidth(490)
+        end
+        poolContainer.lsmNote:ClearAllPoints()
+        poolContainer.lsmNote:SetPoint("TOPLEFT", 0, -(totalRows * rowHeight) - 2)
+        poolContainer.lsmNote:SetText(L.LSM_POOL_NOTE)
+        poolContainer.lsmNote:Show()
+        extraH = 20
+    elseif poolContainer.lsmNote then
+        poolContainer.lsmNote:Hide()
+    end
+    poolContainer:SetHeight(totalRows * rowHeight + extraH)
 end
 
 local baseContentHeight = 1120
@@ -766,7 +817,11 @@ function Options:Init()
         function() return ScoopifyDB.autoHideMenu ~= false end,
         function(v) ScoopifyDB.autoHideMenu = v end
     )
-    CreateCheckbox(content, L.OPT_MINIMAP, 240, y,
+    CreateCheckbox(content, L.OPT_SHOW_STREAK, 185, y,
+        function() return ScoopifyDB.showStreak == true end,
+        function(v) ScoopifyDB.showStreak = v end
+    )
+    CreateCheckbox(content, L.OPT_MINIMAP, 355, y,
         function() return ScoopifyDB.minimapButton == true end,
         function(v) ScoopifyDB.minimapButton = v end
     )
@@ -857,6 +912,73 @@ function Options:Init()
         { text = L.ANNOUNCE_RAID, value = "RAID" },
         { text = L.ANNOUNCE_GUILD, value = "GUILD" },
     }, function() return ScoopifyDB.announceChannel or "none" end, function(v) ScoopifyDB.announceChannel = v end)
+
+    y = CreateRadioRow(content, L.OPT_SPELL_FILTER_MODE, y, {
+        { text = L.FILTER_OFF, value = "off" },
+        { text = L.FILTER_BLACKLIST, value = "blacklist" },
+        { text = L.FILTER_WHITELIST, value = "whitelist" },
+    }, function() return ScoopifyDB.spellFilterMode or "off" end, function(v) ScoopifyDB.spellFilterMode = v end)
+
+    local sfLbl = content:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    sfLbl:SetPoint("TOPLEFT", 16, y - 4)
+    sfLbl:SetText(L.OPT_SPELL_FILTER_ADD)
+    local sfBox = CreateFrame("EditBox", nil, content, "InputBoxTemplate")
+    sfBox:SetSize(160, 22)
+    sfBox:SetPoint("LEFT", sfLbl, "RIGHT", 8, 0)
+    if sfBox.SetAutoFocus then sfBox:SetAutoFocus(false) end
+    local sfAdd = CreateFrame("Button", nil, content, "UIPanelButtonTemplate")
+    sfAdd:SetSize(64, 22)
+    sfAdd:SetPoint("LEFT", sfBox, "RIGHT", 6, 0)
+    sfAdd:SetText(L.BTN_ADD)
+    sfAdd:SetScript("OnClick", function()
+        local raw = (sfBox:GetText() or ""):match("^%s*(.-)%s*$")
+        if raw ~= "" then
+            ScoopifyDB.spellFilterList = ScoopifyDB.spellFilterList or {}
+            local id = tonumber(raw)
+            ScoopifyDB.spellFilterList[id or raw:lower()] = true
+            sfBox:SetText("")
+            ns:NotifyVisuals()
+        end
+    end)
+    local sfClr = CreateFrame("Button", nil, content, "UIPanelButtonTemplate")
+    sfClr:SetSize(64, 22)
+    sfClr:SetPoint("LEFT", sfAdd, "RIGHT", 4, 0)
+    sfClr:SetText(L.BTN_CLEAR)
+    sfClr:SetScript("OnClick", function()
+        ScoopifyDB.spellFilterList = {}
+        ns:NotifyVisuals()
+    end)
+    y = y - 28
+
+    local tbLbl = content:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    tbLbl:SetPoint("TOPLEFT", 16, y - 4)
+    tbLbl:SetText(L.OPT_TARGET_BLACKLIST)
+    local tbBox = CreateFrame("EditBox", nil, content, "InputBoxTemplate")
+    tbBox:SetSize(150, 22)
+    tbBox:SetPoint("LEFT", tbLbl, "RIGHT", 8, 0)
+    if tbBox.SetAutoFocus then tbBox:SetAutoFocus(false) end
+    local tbAdd = CreateFrame("Button", nil, content, "UIPanelButtonTemplate")
+    tbAdd:SetSize(64, 22)
+    tbAdd:SetPoint("LEFT", tbBox, "RIGHT", 6, 0)
+    tbAdd:SetText(L.BTN_ADD)
+    tbAdd:SetScript("OnClick", function()
+        local raw = (tbBox:GetText() or ""):match("^%s*(.-)%s*$")
+        if raw ~= "" then
+            ScoopifyDB.targetBlacklist = ScoopifyDB.targetBlacklist or {}
+            ScoopifyDB.targetBlacklist[raw:lower()] = true
+            tbBox:SetText("")
+            ns:NotifyVisuals()
+        end
+    end)
+    local tbClr = CreateFrame("Button", nil, content, "UIPanelButtonTemplate")
+    tbClr:SetSize(64, 22)
+    tbClr:SetPoint("LEFT", tbAdd, "RIGHT", 4, 0)
+    tbClr:SetText(L.BTN_CLEAR)
+    tbClr:SetScript("OnClick", function()
+        ScoopifyDB.targetBlacklist = {}
+        ns:NotifyVisuals()
+    end)
+    y = y - 30
 
     -- Section 2: Sounds
     y = CreateSectionHeader(content, L.SEC_SOUNDS, y - 4)
