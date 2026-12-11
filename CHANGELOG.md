@@ -4,6 +4,14 @@ All notable changes to Scoopify will be documented in this file.
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-12
+
+- Add configurable sound throttle/cooldown (`/scoop throttle`) and playback chance (`/scoop chance`), DoT/HoT, Auto-Attack, Pet, Minimum Damage/Heal, Overheal, and Trivial target filters, plus GUI & slash Spell Whitelist/Blacklist and Target Blacklist controls.
+- Add per-spell critical and normal hit records (`/scoop records`) displayed directly in spell tooltips, optional On-Screen New Record Splash Banner, Crit Streak counter (with optional HUD line and 3x/5x/10x milestone banners), Session Crit %, deferred post-combat announcements, optional Auto-Screenshot on records, and context auto-mute (Raid/Dungeon/PvP/Solo).
+- Add Addon Compartment icon, optional draggable minimap button, and LibDataBroker (`LDB`) integration.
+- Improve Settings UX with segmented radio buttons, conditional dimming, dynamic scroll height, searchable sound dropdown (for large LibSharedMedia libraries), and clear Random Pool LSM guidance.
+- Fix `ResetAll()` Blizzard statistics baseline bug, scrollable sound popup dismissal on outside click, redundant `ApplyColorScheme` work in `UI:Layout()`, and missing localization for slash errors and sound counts.
+
 ## [1.6.0] - 2026-12-10
 
 - Add Velvet Rose and Vivid Rose color schemes (`/scoop theme`).
