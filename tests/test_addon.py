@@ -1118,6 +1118,120 @@ def test_color_scheme_velvet_rose():
     print("PASS: test_color_scheme_velvet_rose")
 
 
+def test_p0_p1_features_and_bugfixes():
+    lua, ns = make_env(
+        locale="enUS",
+        cleu_restricted=False,
+        pre_db_lua="""
+        ScoopifyDB = { schemaVersion = 4 }
+        _G.TEST_STATS = { [193] = "9999", [189] = "5555" }
+        GetStatistic = function(id) return _G.TEST_STATS[id] end
+        _G.TEST_SHOTS = 0
+        Screenshot = function() _G.TEST_SHOTS = _G.TEST_SHOTS + 1 end
+        _G.TEST_CHATS = {}
+        SendChatMessage = function(msg, ch) _G.TEST_CHATS[#_G.TEST_CHATS + 1] = { msg = msg, ch = ch } end
+        _G.IN_COMBAT = false
+        UnitAffectingCombat = function() return _G.IN_COMBAT end
+        IsInGroup = function() return true end
+        IsInRaid = function() return false end
+        _G.INST_TYPE = "none"
+        IsInInstance = function() return _G.INST_TYPE ~= "none", _G.INST_TYPE end
+        """,
+    )
+    db = lua.globals().ScoopifyDB
+    slash = lua.globals().SlashCmdList["SCOOPIFY"]
+
+    # 1. ResetAll bugfix: statHitBaseline & statHealBaseline MUST be set to current Blizzard stats!
+    ns.ResetAll(ns)
+    c, _ = ns.GetCharData(ns)
+    assert c.statHitBaseline == 9999 and c.statHealBaseline == 5555, (c.statHitBaseline, c.statHealBaseline)
+    assert ns.SyncRecordsFromStatistics(ns, False) is False
+    assert c.record == 0 and c.recordHeal == 0
+
+    # 2. Per-spell records + Spell tooltip hook + Banner + Streak + Crit % + Deferred Announce + Auto-Screenshot
+    lua.execute("""
+      ScoopifyDB.announceChannel = "PARTY"
+      ScoopifyDB.autoScreenshot = true
+      _G.IN_COMBAT = true
+      _G.TEST_TIME = 200.0
+      _G.TEST_CLEU_EVENT = { 0, "SPELL_DAMAGE", false, "Player-1234-00000001", "Alpha", 0x511, 0, "Creature-1", "Ragnaros", 0, 0, 11366, "Pyroblast", 4, 4200, 0, 4, 0, 0, 0, true }
+      FireEvent("COMBAT_LOG_EVENT_UNFILTERED")
+      _G.TEST_TIME = 202.0
+      _G.TEST_CLEU_EVENT = { 0, "SPELL_DAMAGE", false, "Player-1234-00000001", "Alpha", 0x511, 0, "Creature-1", "Ragnaros", 0, 0, 11366, "Pyroblast", 4, 2100, 0, 4, 0, 0, 0, false }
+      FireEvent("COMBAT_LOG_EVENT_UNFILTERED")
+      RunTimers()
+    """)
+    assert c.spellRecords["Pyroblast"].crit == 4200 and c.spellRecords["Pyroblast"].normal == 2100
+    assert c.bestStreak == 1 and ns.currentStreak == 0
+    assert ns.sessionHits == 2 and ns.sessionCrits == 1
+    assert lua.globals().TEST_SHOTS == 1
+    assert ns.UI.recordBanner is not None and ns.UI.recordBanner._shown
+    # Announcement deferred while in combat, flushed on PLAYER_REGEN_ENABLED
+    assert lua.eval("#_G.TEST_CHATS == 0")
+    lua.execute('_G.IN_COMBAT = false; FireEvent("PLAYER_REGEN_ENABLED")')
+    assert lua.eval("#_G.TEST_CHATS == 1")
+
+    # Spell tooltip injection
+    lua.execute("TEST_TOOLTIP_LINES = {}")
+    ns.AppendSpellTooltipRecord(lua.globals().GameTooltip, "Pyroblast", 11366)
+    tt_text = "\n".join(lua.globals().TEST_TOOLTIP_LINES.values())
+    assert "4,200" in tt_text and "Ragnaros" in tt_text and "2,100" in tt_text, tt_text
+
+    # 3. DoT / Overheal / Spell Blacklist / Pet Crit filters
+    lua.execute("""
+      ScoopifyDB.trackDots = false
+      _G.TEST_TIME = 210.0
+      _G.TEST_CLEU_EVENT = { 0, "SPELL_PERIODIC_DAMAGE", false, "Player-1234-00000001", "Alpha", 0x511, 0, "Creature-1", "Mob", 0, 0, 172, "Corruption", 32, 900, 0, 32, 0, 0, 0, true }
+      FireEvent("COMBAT_LOG_EVENT_UNFILTERED")
+      ScoopifyDB.ignoreOverheal = true
+      _G.TEST_CLEU_EVENT = { 0, "SPELL_HEAL", false, "Player-1234-00000001", "Alpha", 0x511, 0, "Player-1234-00000001", "Alpha", 0, 0, 2061, "Flash Heal", 2, 1500, 1500, 0, true }
+      FireEvent("COMBAT_LOG_EVENT_UNFILTERED")
+      RunTimers()
+    """)
+    assert c.scoops == 1, "DoT & 100% overheal crits must be filtered out"
+
+    # Pet crit tracking when enabled
+    lua.execute("""
+      ScoopifyDB.trackPets = true
+      _G.TEST_TIME = 215.0
+      _G.TEST_CLEU_EVENT = { 0, "SPELL_DAMAGE", false, "Pet-1", "Wolf", 0x1111, 0, "Creature-1", "Mob", 0, 0, 17253, "Bite", 1, 650, 0, 1, 0, 0, 0, true }
+      FireEvent("COMBAT_LOG_EVENT_UNFILTERED")
+      RunTimers()
+    """)
+    assert c.scoops == 2, c.scoops
+
+    # Target blacklist protects records from gimmick bosses
+    slash("ignoretarget Vaelastrasz")
+    lua.execute("""
+      _G.TEST_TIME = 220.0
+      _G.TEST_CLEU_EVENT = { 0, "SPELL_DAMAGE", false, "Player-1234-00000001", "Alpha", 0x511, 0, "Creature-2", "Vaelastrasz", 0, 0, 11366, "Pyroblast", 4, 99999, 0, 4, 0, 0, 0, true }
+      FireEvent("COMBAT_LOG_EVENT_UNFILTERED")
+      RunTimers()
+    """)
+    assert c.record == 4200, "blacklisted target must not overwrite record"
+
+    # Configurable throttle & context auto-mute (muteInRaid)
+    slash("throttle 2.5")
+    assert db.soundThrottle == 2.5
+    slash("chance 50")
+    assert db.soundChance == 50
+
+    # Addon compartment toggle works
+    before = db.showUI
+    lua.globals().Scoopify_OnAddonCompartmentClick(None, "LeftButton")
+    assert db.showUI != before
+
+    # Lua 5.1 syntax / upvalue validation across all Scoopify Lua files
+    from lupa.lua51 import LuaRuntime as Lua51Runtime
+    lua51 = Lua51Runtime()
+    addon_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    for fname in ("Locales.lua", "Sounds.lua", "Scoopify.lua", "UI.lua", "Options.lua"):
+        with open(os.path.join(addon_root, fname), "r", encoding="utf-8") as fh:
+            lua51.eval("function(...) " + fh.read() + " end")
+
+    print("PASS: test_p0_p1_features_and_bugfixes")
+
+
 if __name__ == "__main__":
     test_toc_files_exist()
     test_counters_and_resets()
@@ -1129,4 +1243,5 @@ if __name__ == "__main__":
     test_secret_amount_records_via_statistics()
     test_smart_group_attribution()
     test_color_scheme_velvet_rose()
+    test_p0_p1_features_and_bugfixes()
     print("ALL SCOOPIFY TESTS PASSED!")

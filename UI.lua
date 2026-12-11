@@ -605,7 +605,11 @@ function UI:Layout()
     end
     statusIcon:SetAlpha(active and 1 or 0.45)
     toggleButton:SetNormalTexture(active and TEXTURE.pause or TEXTURE.play)
-    self:ApplyColorScheme()
+    local schemeKey = ns.GetColorScheme and ns:GetColorScheme() or "classic"
+    if UI._lastSchemeKey ~= schemeKey then
+        UI._lastSchemeKey = schemeKey
+        self:ApplyColorScheme()
+    end
 
     if active then
         titleText:SetText(L.ADDON_TITLE)
@@ -947,10 +951,21 @@ local function ShowMainTooltip(owner)
     end
 
     GameTooltip:AddLine(" ")
+    if (ns.currentStreak or 0) > 0 or (charData.bestStreak or 0) > 0 then
+        GameTooltip:AddDoubleLine(L.TT_STREAK .. ":",
+            string.format("%d / %d", ns.currentStreak or 0, charData.bestStreak or 0),
+            0.75, 0.75, 0.75, 1, 0.82, 0)
+    end
+    if (ns.sessionHits or 0) > 0 then
+        local pct = ((ns.sessionCrits or 0) / ns.sessionHits) * 100
+        GameTooltip:AddDoubleLine(L.TT_CRIT_RATE .. ":",
+            string.format("%.1f%% (%d/%d)", pct, ns.sessionCrits or 0, ns.sessionHits),
+            0.75, 0.75, 0.75, 0.9, 0.9, 1)
+    end
     GameTooltip:AddDoubleLine(L.TT_SOUND_MODE .. ":", ns.Sounds:GetModeLabel(ScoopifyDB.soundMode), 0.75, 0.75, 0.75, 1, 1, 1)
     if ScoopifyDB.soundMode == "random" then
         local pool = ns.Sounds:GetEnabledPool()
-        GameTooltip:AddDoubleLine(L.TT_ACTIVE_SOUND .. ":", tostring(#pool) .. " Sounds", 0.75, 0.75, 0.75, 1, 1, 1)
+        GameTooltip:AddDoubleLine(L.TT_ACTIVE_SOUND .. ":", string.format(L.TT_POOL_COUNT, #pool), 0.75, 0.75, 0.75, 1, 1, 1)
     else
         local activeId = (ScoopifyDB.soundMode == "per_char" and charData.soundId) or ScoopifyDB.soundId
         GameTooltip:AddDoubleLine(L.TT_ACTIVE_SOUND .. ":", ns.Sounds:GetDisplayName(activeId), 0.75, 0.75, 0.75, 1, 1, 1)
@@ -980,6 +995,198 @@ frame:SetScript("OnLeave", function()
     end
     HandleHoverLeave()
 end)
+
+-- On-Screen Record Splash Banner (CritMatic / Critline style)
+local recordBanner
+local bannerHideAt = 0
+
+local function EnsureRecordBanner()
+    if recordBanner then return recordBanner end
+    local b = CreateFrame("Frame", "ScoopifyRecordBanner", UIParent, frameTemplate)
+    b:SetSize(310, 58)
+    b:SetPoint("TOP", UIParent, "TOP", 0, -170)
+    b:SetFrameStrata("DIALOG")
+    b:SetMovable(true)
+    b:SetClampedToScreen(true)
+    b:EnableMouse(true)
+    b:RegisterForDrag("LeftButton")
+    b:SetScript("OnDragStart", function(self) self:StartMoving() end)
+    b:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        local p, _, rp, x, y = self:GetPoint()
+        if ScoopifyDB and p then
+            ScoopifyDB.bannerPos = { p, rp, x, y }
+        end
+    end)
+    b:SetScript("OnMouseUp", function(self, btn)
+        if btn == "RightButton" then self:Hide() end
+    end)
+    ApplyTooltipBackdrop(b, 0.92)
+
+    local icon = b:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(36, 36)
+    icon:SetPoint("LEFT", 12, 0)
+    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    b.icon = icon
+
+    local title = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    title:SetPoint("TOPLEFT", icon, "TOPRIGHT", 10, -2)
+    title:SetPoint("TOPRIGHT", -10, -2)
+    title:SetJustifyH("LEFT")
+    b.title = title
+
+    local detail = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    detail:SetPoint("BOTTOMLEFT", icon, "BOTTOMRIGHT", 10, 3)
+    detail:SetPoint("BOTTOMRIGHT", -10, 3)
+    detail:SetJustifyH("LEFT")
+    detail:SetWordWrap(false)
+    b.detail = detail
+
+    b:SetScript("OnUpdate", function(self)
+        local now = GetTime and GetTime() or 0
+        if bannerHideAt > 0 and now >= bannerHideAt then
+            bannerHideAt = 0
+            self:Hide()
+        elseif bannerHideAt > 0 and (bannerHideAt - now) < 0.5 then
+            self:SetAlpha(math.max(0, (bannerHideAt - now) / 0.5))
+        else
+            self:SetAlpha(1)
+        end
+    end)
+    b:Hide()
+    recordBanner = b
+    UI.recordBanner = b
+    return b
+end
+
+function UI:ShowRecordBanner(kind, spellName, amount, destName, spellID)
+    local b = EnsureRecordBanner()
+    if ScoopifyDB and type(ScoopifyDB.bannerPos) == "table" then
+        b:ClearAllPoints()
+        b:SetPoint(ScoopifyDB.bannerPos[1], UIParent, ScoopifyDB.bannerPos[2], ScoopifyDB.bannerPos[3], ScoopifyDB.bannerPos[4])
+    end
+    local iconTex = "Interface\\AddOns\\Scoopify\\Media\\Icon"
+    if spellID and C_Spell and C_Spell.GetSpellTexture then
+        local ok, tex = pcall(C_Spell.GetSpellTexture, spellID)
+        if ok and tex then iconTex = tex end
+    elseif spellID and GetSpellTexture then
+        local ok, tex = pcall(GetSpellTexture, spellID)
+        if ok and tex then iconTex = tex end
+    end
+    b.icon:SetTexture(iconTex)
+    local isHeal = (kind == "heal")
+    b.title:SetText(isHeal and L.BANNER_NEW_HEAL_RECORD or L.BANNER_NEW_DMG_RECORD)
+    if isHeal then
+        b.title:SetTextColor(0.30, 0.95, 0.55)
+        SetBackdropTint(b, { 0.04, 0.12, 0.08, 0.94 }, { 0.30, 0.95, 0.55, 0.95 })
+    else
+        b.title:SetTextColor(1.0, 0.82, 0.15)
+        SetBackdropTint(b, { 0.10, 0.08, 0.03, 0.94 }, { 1.0, 0.82, 0.15, 0.95 })
+    end
+    local line = (spellName and spellName ~= "" and (spellName .. " — ") or "") .. ns:FormatNumber(amount or 0)
+    if type(destName) == "string" and destName ~= "" then
+        line = line .. " (" .. destName .. ")"
+    end
+    b.detail:SetText(line)
+    b:SetAlpha(1)
+    bannerHideAt = (GetTime and GetTime() or 0) + 3.0
+    b:Show()
+end
+
+-- Optional Minimap Button & LibDataBroker-1.1 (LDB)
+local minimapBtn
+local ldbObj
+
+local function PlaceMinimapButton(btn, angle)
+    if not btn or not Minimap then return end
+    local rad = math.rad(angle or 150)
+    local r = ((Minimap.GetWidth and Minimap:GetWidth()) or 140) / 2 + 6
+    btn:ClearAllPoints()
+    btn:SetPoint("CENTER", Minimap, "CENTER", math.cos(rad) * r, math.sin(rad) * r)
+end
+
+function UI:SyncLauncher()
+    if not ScoopifyDB then return end
+    if ScoopifyDB.minimapButton and Minimap then
+        if not minimapBtn then
+            local b = CreateFrame("Button", "ScoopifyMinimapButton", Minimap)
+            b:SetSize(31, 31)
+            b:SetFrameStrata("MEDIUM")
+            b:SetFrameLevel(8)
+            b:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
+            if b.RegisterForClicks then b:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+            b:RegisterForDrag("LeftButton")
+            local bg = b:CreateTexture(nil, "BACKGROUND")
+            bg:SetSize(20, 20); bg:SetPoint("CENTER")
+            bg:SetTexture("Interface\\Minimap\\UI-Minimap-Background")
+            local icon = b:CreateTexture(nil, "ARTWORK")
+            icon:SetSize(18, 18); icon:SetPoint("CENTER")
+            icon:SetTexture("Interface\\AddOns\\Scoopify\\Media\\Icon")
+            icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+            local border = b:CreateTexture(nil, "OVERLAY")
+            border:SetSize(53, 53); border:SetPoint("TOPLEFT")
+            border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+            local dragging = false
+            b:SetScript("OnDragStart", function(self)
+                dragging = true
+                self:SetScript("OnUpdate", function()
+                    if not dragging or not Minimap.GetCenter or not GetCursorPosition then return end
+                    local mx, my = Minimap:GetCenter()
+                    local scale = (Minimap.GetEffectiveScale and Minimap:GetEffectiveScale()) or 1
+                    local cx, cy = GetCursorPosition()
+                    if mx and my and cx and cy then
+                        local angle = math.deg(math.atan2(cy / scale - my, cx / scale - mx))
+                        ScoopifyDB.minimapAngle = angle
+                        PlaceMinimapButton(self, angle)
+                    end
+                end)
+            end)
+            b:SetScript("OnDragStop", function(self) dragging = false; self:SetScript("OnUpdate", nil) end)
+            b:SetScript("OnHide", function(self) dragging = false; self:SetScript("OnUpdate", nil) end)
+            b:SetScript("OnClick", function(_, btn)
+                if btn == "RightButton" then
+                    if ns.Options and ns.Options.Open then ns.Options:Open() end
+                else
+                    ScoopifyDB.showUI = not ScoopifyDB.showUI
+                    ns:NotifyVisuals()
+                end
+            end)
+            b:SetScript("OnEnter", function(self) Scoopify_OnAddonCompartmentEnter(nil, self) end)
+            b:SetScript("OnLeave", function() if GameTooltip and GameTooltip:IsOwned(b) then GameTooltip:Hide() end end)
+            minimapBtn = b
+            UI.minimapButton = b
+        end
+        PlaceMinimapButton(minimapBtn, ScoopifyDB.minimapAngle or 150)
+        minimapBtn:Show()
+    elseif minimapBtn then
+        minimapBtn:Hide()
+    end
+
+    if not ldbObj and type(LibStub) == "function" then
+        local ok, ldb = pcall(LibStub, "LibDataBroker-1.1", true)
+        if ok and type(ldb) == "table" and type(ldb.NewDataObject) == "function" then
+            ldbObj = ldb:NewDataObject("Scoopify", {
+                type = "data source",
+                text = "Scoopify",
+                label = "Scoopify",
+                icon = "Interface\\AddOns\\Scoopify\\Media\\Icon",
+                OnClick = function(_, btn)
+                    Scoopify_OnAddonCompartmentClick(nil, btn)
+                end,
+            })
+        end
+    end
+    if ldbObj then
+        local c = ns:GetCharData()
+        ldbObj.text = ns:FormatNumber(c.currentScoops or 0) .. " Crits"
+    end
+end
+
+local origUpdate = UI.Update
+function UI:Update()
+    origUpdate(self)
+    self:SyncLauncher()
+end
 
 UI.frame = frame
 UI.menuBar = menuBar

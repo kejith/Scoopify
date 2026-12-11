@@ -1,6 +1,9 @@
 ## Interface: 16001, 11509, 20506, 50504, 38002, 120105
 ## Title: Scoopify
 ## IconTexture: Interface\AddOns\Scoopify\Media\Icon
+## AddonCompartmentFunc: Scoopify_OnAddonCompartmentClick
+## AddonCompartmentFuncOnEnter: Scoopify_OnAddonCompartmentEnter
+## AddonCompartmentFuncOnLeave: Scoopify_OnAddonCompartmentLeave
 ## Notes: Critical hit counter (account-wide & per-character) with customizable and random sounds.
 ## Notes-deDE: Krit-Zähler (Account & pro Charakter) mit anpassbaren und zufälligen Sounds.
 ## Author: Kejith
@@ -8,6 +11,7 @@
 ## X-Website: https://github.com/kejith/Scoopify
 ## X-Curse-Project-ID: 1861489
 ## SavedVariables: ScoopifyDB
+## OptionalDeps: LibSharedMedia-3.0, LibStub, LibDataBroker-1.1
 
 Locales.lua
 Sounds.lua

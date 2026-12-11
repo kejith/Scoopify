@@ -78,6 +78,10 @@ local function ApplyPopupTheme()
 end
 
 local function ShowSoundPopup(anchor, items, selectedId, onSelect)
+    local MAX_VISIBLE = 14
+    local ROW_HEIGHT = 20
+    local WIDTH = 240
+
     if not popupMenu then
         popupMenu = CreateFrame("Frame", "ScoopifySoundPopupMenu", UIParent, "BackdropTemplate")
         popupMenu:SetFrameStrata("FULLSCREEN_DIALOG")
@@ -89,9 +93,34 @@ local function ShowSoundPopup(anchor, items, selectedId, onSelect)
         })
         popupMenu.rows = {}
         popupMenu:EnableMouse(true)
+        popupMenu:EnableMouseWheel(true)
+        popupMenu.scrollOffset = 0
+
+        local dismissFrame = CreateFrame("Frame")
+        dismissFrame:SetScript("OnEvent", function()
+            if not popupMenu or not popupMenu:IsShown() then return end
+            local overPopup = popupMenu.IsMouseOver and popupMenu:IsMouseOver()
+            local overOwner = popupMenu.owner and popupMenu.owner.IsMouseOver and popupMenu.owner:IsMouseOver()
+            if not overPopup and not overOwner then
+                popupMenu:Hide()
+            end
+        end)
+        popupMenu.dismissFrame = dismissFrame
+
+        popupMenu:SetScript("OnShow", function(self)
+            pcall(self.dismissFrame.RegisterEvent, self.dismissFrame, "GLOBAL_MOUSE_DOWN")
+        end)
         popupMenu:SetScript("OnHide", function(self)
             self.owner = nil
+            pcall(self.dismissFrame.UnregisterEvent, self.dismissFrame, "GLOBAL_MOUSE_DOWN")
         end)
+        if UISpecialFrames then
+            table.insert(UISpecialFrames, "ScoopifySoundPopupMenu")
+        end
+
+        popupMenu.scrollHint = popupMenu:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        popupMenu.scrollHint:SetPoint("BOTTOM", 0, 3)
+        popupMenu.scrollHint:Hide()
     end
 
     if popupMenu:IsShown() and popupMenu.owner == anchor then
@@ -99,55 +128,79 @@ local function ShowSoundPopup(anchor, items, selectedId, onSelect)
         return
     end
     popupMenu.owner = anchor
+    popupMenu.items = items or {}
+    popupMenu.selectedId = selectedId
+    popupMenu.onSelect = onSelect
+    popupMenu.scrollOffset = 0
 
-    for _, row in ipairs(popupMenu.rows) do
-        row:Hide()
-    end
-
-    local rowHeight = 20
-    local maxVisible = math.min(#items, 18)
-    local width = 230
+    local visibleCount = math.min(#popupMenu.items, MAX_VISIBLE)
+    local needsScroll = #popupMenu.items > MAX_VISIBLE
     local scheme = ns.GetColorScheme and ns:GetColorScheme() or "classic"
     local selHex = (scheme == "velvet_rose" and "|cffF5C2D1* ")
         or (scheme == "vivid_rose" and "|cffFFE2B8* ")
         or "|cffFFD100* "
 
-    for i = 1, maxVisible do
-        local item = items[i]
-        local row = popupMenu.rows[i]
-        if not row then
-            row = CreateFrame("Button", nil, popupMenu)
-            row:SetHeight(rowHeight)
-            row.bg = row:CreateTexture(nil, "BACKGROUND")
-            row.bg:SetAllPoints()
-            row.bg:SetColorTexture(0.25, 0.45, 0.7, 0.45)
-            row.bg:Hide()
+    local function RenderPopupRows()
+        local list = popupMenu.items
+        local maxOff = math.max(0, #list - MAX_VISIBLE)
+        if popupMenu.scrollOffset < 0 then popupMenu.scrollOffset = 0 end
+        if popupMenu.scrollOffset > maxOff then popupMenu.scrollOffset = maxOff end
 
-            row.label = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-            row.label:SetPoint("LEFT", 8, 0)
-            row.label:SetPoint("RIGHT", -8, 0)
-            row.label:SetJustifyH("LEFT")
+        for _, row in ipairs(popupMenu.rows) do row:Hide() end
+        for i = 1, visibleCount do
+            local item = list[popupMenu.scrollOffset + i]
+            local row = popupMenu.rows[i]
+            if not row then
+                row = CreateFrame("Button", nil, popupMenu)
+                row:SetHeight(ROW_HEIGHT)
+                row.bg = row:CreateTexture(nil, "BACKGROUND")
+                row.bg:SetAllPoints()
+                row.bg:SetColorTexture(0.25, 0.45, 0.7, 0.45)
+                row.bg:Hide()
 
-            row:SetScript("OnEnter", function(self) self.bg:Show() end)
-            row:SetScript("OnLeave", function(self) self.bg:Hide() end)
-            popupMenu.rows[i] = row
+                row.label = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+                row.label:SetPoint("LEFT", 8, 0)
+                row.label:SetPoint("RIGHT", -8, 0)
+                row.label:SetJustifyH("LEFT")
+                row.label:SetWordWrap(false)
+
+                row:SetScript("OnEnter", function(self) self.bg:Show() end)
+                row:SetScript("OnLeave", function(self) self.bg:Hide() end)
+                popupMenu.rows[i] = row
+            end
+            if item then
+                row:ClearAllPoints()
+                row:SetPoint("TOPLEFT", popupMenu, "TOPLEFT", 4, -4 - (i - 1) * ROW_HEIGHT)
+                row:SetPoint("TOPRIGHT", popupMenu, "TOPRIGHT", -4, -4 - (i - 1) * ROW_HEIGHT)
+                local isSelected = (item.id == popupMenu.selectedId)
+                row.label:SetText((isSelected and selHex or "  ") .. item.name .. (isSelected and "|r" or ""))
+                row:SetScript("OnClick", function()
+                    popupMenu:Hide()
+                    if popupMenu.onSelect then popupMenu.onSelect(item.id) end
+                end)
+                row:Show()
+            end
         end
-
-        row:ClearAllPoints()
-        row:SetPoint("TOPLEFT", popupMenu, "TOPLEFT", 4, -4 - (i - 1) * rowHeight)
-        row:SetPoint("TOPRIGHT", popupMenu, "TOPRIGHT", -4, -4 - (i - 1) * rowHeight)
-
-        local isSelected = (item.id == selectedId)
-        row.label:SetText((isSelected and selHex or "  ") .. item.name .. (isSelected and "|r" or ""))
-        row:SetScript("OnClick", function()
-            popupMenu:Hide()
-            onSelect(item.id)
-        end)
-        row:Show()
+        if needsScroll then
+            popupMenu.scrollHint:SetText(string.format("%d-%d / %d (scroll)",
+                popupMenu.scrollOffset + 1,
+                math.min(#list, popupMenu.scrollOffset + visibleCount),
+                #list))
+            popupMenu.scrollHint:Show()
+        else
+            popupMenu.scrollHint:Hide()
+        end
     end
 
+    popupMenu:SetScript("OnMouseWheel", function(_, delta)
+        if not needsScroll then return end
+        popupMenu.scrollOffset = popupMenu.scrollOffset - (delta > 0 and 3 or -3)
+        RenderPopupRows()
+    end)
+
+    RenderPopupRows()
     ApplyPopupTheme()
-    popupMenu:SetSize(width, maxVisible * rowHeight + 8)
+    popupMenu:SetSize(WIDTH, visibleCount * ROW_HEIGHT + (needsScroll and 22 or 8))
     popupMenu:ClearAllPoints()
     popupMenu:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -2)
     popupMenu:Show()
@@ -169,18 +222,27 @@ local function CreateSectionHeader(parent, text, y)
     return y - 24
 end
 
-local function CreateCheckbox(parent, label, x, y, getFn, setFn)
+local function CreateCheckbox(parent, label, x, y, getFn, setFn, enabledFn)
     local cb = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
     cb:SetSize(24, 24)
     cb:SetPoint("TOPLEFT", x, y)
     cb.Text:SetFontObject("GameFontHighlight")
     cb.Text:SetText(label)
     cb:SetScript("OnClick", function(self)
+        if enabledFn and not enabledFn() then
+            self:SetChecked(getFn() and true or false)
+            return
+        end
         setFn(self:GetChecked() and true or false)
         ns:NotifyVisuals()
     end)
     refreshCallbacks[#refreshCallbacks + 1] = function()
         cb:SetChecked(getFn() and true or false)
+        if enabledFn then
+            local on = enabledFn() and true or false
+            if cb.SetEnabled then cb:SetEnabled(on) end
+            if cb.SetAlpha then cb:SetAlpha(on and 1 or 0.45) end
+        end
     end
     return cb
 end
@@ -192,36 +254,75 @@ local function CreateRadioRow(parent, labelText, y, options, getFn, setFn)
 
     local cols = 3
     local buttons = {}
+    local function PaintChoice(btn, selected)
+        if btn.SetChecked then btn:SetChecked(selected) end
+        if btn.bg then
+            if selected then
+                btn.bg:SetColorTexture(0.85, 0.68, 0.22, 0.28)
+            else
+                btn.bg:SetColorTexture(0.14, 0.14, 0.16, 0.55)
+            end
+        end
+        if btn.dot then
+            if selected then btn.dot:Show() else btn.dot:Hide() end
+        end
+        if btn.Text then
+            if selected then
+                btn.Text:SetTextColor(1, 0.88, 0.35)
+            else
+                btn.Text:SetTextColor(0.82, 0.82, 0.85)
+            end
+        end
+    end
+
     for i, opt in ipairs(options) do
         local col = (i - 1) % cols
         local row = math.floor((i - 1) / cols)
-        local cb = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
-        cb:SetSize(22, 22)
-        cb:SetPoint("TOPLEFT", 16 + col * 165, y - 18 - row * 24)
-        cb.Text:SetFontObject("GameFontHighlightSmall")
-        cb.Text:SetText(opt.text)
-        cb.value = opt.value
-        cb:SetScript("OnClick", function()
+        local btn = CreateFrame("Button", nil, parent, "BackdropTemplate")
+        btn:SetSize(156, 22)
+        btn:SetPoint("TOPLEFT", 16 + col * 165, y - 18 - row * 25)
+        btn.bg = btn:CreateTexture(nil, "BACKGROUND")
+        btn.bg:SetAllPoints()
+        local ring = btn:CreateTexture(nil, "BORDER")
+        ring:SetSize(10, 10)
+        ring:SetPoint("LEFT", 7, 0)
+        ring:SetColorTexture(0.55, 0.55, 0.60, 0.9)
+        local dot = btn:CreateTexture(nil, "OVERLAY")
+        dot:SetSize(6, 6)
+        dot:SetPoint("CENTER", ring, "CENTER", 0, 0)
+        dot:SetColorTexture(1, 0.82, 0.15, 1)
+        dot:Hide()
+        btn.dot = dot
+
+        btn.Text = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        btn.Text:SetPoint("LEFT", ring, "RIGHT", 6, 0)
+        btn.Text:SetPoint("RIGHT", -6, 0)
+        btn.Text:SetJustifyH("LEFT")
+        btn.Text:SetWordWrap(false)
+        btn.Text:SetText(opt.text)
+        btn.value = opt.value
+
+        btn:SetScript("OnClick", function()
             setFn(opt.value)
             for _, other in ipairs(buttons) do
-                other:SetChecked(other.value == opt.value)
+                PaintChoice(other, other.value == opt.value)
             end
             ns:NotifyVisuals()
         end)
-        buttons[i] = cb
+        buttons[i] = btn
     end
 
     refreshCallbacks[#refreshCallbacks + 1] = function()
         local current = getFn()
-        for _, cb in ipairs(buttons) do
-            cb:SetChecked(cb.value == current)
+        for _, btn in ipairs(buttons) do
+            PaintChoice(btn, btn.value == current)
         end
     end
     local rows = math.max(1, math.ceil(#options / cols))
-    return y - 22 - rows * 24
+    return y - 22 - rows * 25
 end
 
-local function CreateSoundSelectorRow(parent, labelText, y, includeNone, getFn, setFn)
+local function CreateSoundSelectorRow(parent, labelText, y, includeNone, getFn, setFn, enabledFn)
     local label = parent:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
     label:SetPoint("TOPLEFT", 16, y - 4)
     label:SetWidth(140)
@@ -260,9 +361,43 @@ local function CreateSoundSelectorRow(parent, labelText, y, includeNone, getFn, 
     refreshCallbacks[#refreshCallbacks + 1] = function()
         local id = getFn()
         btn:SetText(ns.Sounds:GetDisplayName(id))
+        local rowEnabled = (not enabledFn) or (enabledFn() and true or false)
+        if btn.SetEnabled then btn:SetEnabled(rowEnabled) end
+        if btn.SetAlpha then btn:SetAlpha(rowEnabled and 1 or 0.45) end
+        if label.SetAlpha then label:SetAlpha(rowEnabled and 1 or 0.45) end
+        local canTest = rowEnabled and id ~= nil and id ~= "none"
+        if testBtn.SetEnabled then testBtn:SetEnabled(canTest) end
+        if testBtn.SetAlpha then testBtn:SetAlpha(canTest and 1 or 0.45) end
     end
 
     return y - 28
+end
+
+local function CreateCyclerRow(parent, labelText, x, y, values, getFn, setFn, fmtFn)
+    local lbl = parent:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    lbl:SetPoint("TOPLEFT", x, y - 4)
+    lbl:SetWidth(145)
+    lbl:SetJustifyH("LEFT")
+    lbl:SetText(labelText)
+
+    local btn = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+    btn:SetSize(92, 22)
+    btn:SetPoint("TOPLEFT", x + 148, y)
+    if btn.RegisterForClicks then btn:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+    btn:SetScript("OnClick", function(_, mouseBtn)
+        local cur = getFn()
+        local idx = 1
+        for i, v in ipairs(values) do
+            if v == cur then idx = i break end
+        end
+        local nextIdx = (mouseBtn == "RightButton") and (((idx - 2) % #values) + 1) or ((idx % #values) + 1)
+        setFn(values[nextIdx])
+        ns:NotifyVisuals()
+    end)
+    refreshCallbacks[#refreshCallbacks + 1] = function()
+        btn:SetText(fmtFn(getFn()))
+    end
+    return btn
 end
 
 local function RebuildPoolCheckboxes()
@@ -306,11 +441,13 @@ local function RebuildPoolCheckboxes()
     poolContainer:SetHeight(totalRows * rowHeight + 4)
 end
 
+local baseContentHeight = 1120
+
 local function UpdateContentHeight()
     if not content then return end
     local poolH = poolContainer and poolContainer:GetHeight() or 120
     local customH = customContainer and customContainer:GetHeight() or 24
-    content:SetHeight(800 + poolH + customH)
+    content:SetHeight(baseContentHeight + poolH + customH)
 end
 
 local function RebuildCustomSoundList()
@@ -556,6 +693,10 @@ function Options:Init()
     refreshCallbacks[#refreshCallbacks + 1] = function()
         local r, g, b = ns:HexToRGB(ScoopifyDB.color)
         colorButton.swatch:SetColorTexture(r, g, b)
+        local isClassic = (ns:GetColorScheme() == "classic")
+        if colorButton.SetEnabled then colorButton:SetEnabled(isClassic) end
+        if colorButton.SetAlpha then colorButton:SetAlpha(isClassic and 1 or 0.35) end
+        if colorLabel.SetAlpha then colorLabel:SetAlpha(isClassic and 1 or 0.45) end
     end
 
     local testCritBtn = CreateFrame("Button", nil, content, "UIPanelButtonTemplate")
@@ -564,6 +705,16 @@ function Options:Init()
     testCritBtn:SetText(L.BTN_TEST_CRIT)
     testCritBtn:SetScript("OnClick", function()
         ns:TestCrit()
+    end)
+
+    local testBannerBtn = CreateFrame("Button", nil, content, "UIPanelButtonTemplate")
+    testBannerBtn:SetSize(104, 22)
+    testBannerBtn:SetPoint("LEFT", testCritBtn, "RIGHT", 8, 0)
+    testBannerBtn:SetText(L.BTN_TEST_BANNER)
+    testBannerBtn:SetScript("OnClick", function()
+        if ns.UI and ns.UI.ShowRecordBanner then
+            ns.UI:ShowRecordBanner("damage", "Pyroblast", 4210, "Ragnaros")
+        end
     end)
     y = y - 34
 
@@ -587,11 +738,13 @@ function Options:Init()
     )
     CreateCheckbox(content, L.OPT_SHOW_DMG, 185, y,
         function() return ScoopifyDB.showDamage ~= false end,
-        function(v) ScoopifyDB.showDamage = v end
+        function(v) ScoopifyDB.showDamage = v end,
+        function() return ScoopifyDB.trackDamage ~= false end
     )
     CreateCheckbox(content, L.OPT_SHOW_HEAL, 355, y,
         function() return ScoopifyDB.showHeal ~= false end,
-        function(v) ScoopifyDB.showHeal = v end
+        function(v) ScoopifyDB.showHeal = v end,
+        function() return ScoopifyDB.trackHeal ~= false end
     )
     y = y - 24
 
@@ -613,6 +766,10 @@ function Options:Init()
         function() return ScoopifyDB.autoHideMenu ~= false end,
         function(v) ScoopifyDB.autoHideMenu = v end
     )
+    CreateCheckbox(content, L.OPT_MINIMAP, 240, y,
+        function() return ScoopifyDB.minimapButton == true end,
+        function(v) ScoopifyDB.minimapButton = v end
+    )
     y = y - 30
 
     y = CreateRadioRow(content, L.OPT_GROUP_FILTER, y, {
@@ -620,6 +777,86 @@ function Options:Init()
         { text = L.GROUP_AGGRO, value = "aggro" },
         { text = L.GROUP_ALWAYS, value = "always" },
     }, function() return ScoopifyDB.groupFilter end, function(v) ScoopifyDB.groupFilter = v end)
+
+    -- Section: Filters, Records & Alerts (P0 / P1)
+    y = CreateSectionHeader(content, L.SEC_FILTERS, y - 4)
+
+    CreateCyclerRow(content, L.OPT_THROTTLE, 16, y, { 0, 0.1, 0.3, 0.5, 1, 2, 5 },
+        function() return ScoopifyDB.soundThrottle or 0.1 end,
+        function(v) ScoopifyDB.soundThrottle = v end,
+        function(v) return v == 0 and "0s" or (tostring(v) .. "s") end)
+    CreateCyclerRow(content, L.OPT_CHANCE, 275, y, { 100, 75, 50, 25, 10 },
+        function() return ScoopifyDB.soundChance or 100 end,
+        function(v) ScoopifyDB.soundChance = v end,
+        function(v) return tostring(v) .. "%" end)
+    y = y - 28
+
+    CreateCyclerRow(content, L.OPT_MIN_DMG, 16, y, { 0, 100, 500, 1000, 2500, 5000 },
+        function() return ScoopifyDB.minDamage or 0 end,
+        function(v) ScoopifyDB.minDamage = v end,
+        function(v) return v == 0 and L.ANNOUNCE_NONE or ns:FormatNumber(v) end)
+    CreateCyclerRow(content, L.OPT_MIN_HEAL, 275, y, { 0, 100, 500, 1000, 2500, 5000 },
+        function() return ScoopifyDB.minHeal or 0 end,
+        function(v) ScoopifyDB.minHeal = v end,
+        function(v) return v == 0 and L.ANNOUNCE_NONE or ns:FormatNumber(v) end)
+    y = y - 28
+
+    CreateCheckbox(content, L.OPT_TRACK_DOTS, 16, y,
+        function() return ScoopifyDB.trackDots ~= false end,
+        function(v) ScoopifyDB.trackDots = v end)
+    CreateCheckbox(content, L.OPT_TRACK_HOTS, 240, y,
+        function() return ScoopifyDB.trackHots ~= false end,
+        function(v) ScoopifyDB.trackHots = v end)
+    y = y - 24
+
+    CreateCheckbox(content, L.OPT_TRACK_AUTO, 16, y,
+        function() return ScoopifyDB.trackAutoAttacks ~= false end,
+        function(v) ScoopifyDB.trackAutoAttacks = v end)
+    CreateCheckbox(content, L.OPT_TRACK_PETS, 240, y,
+        function() return ScoopifyDB.trackPets == true end,
+        function(v) ScoopifyDB.trackPets = v end)
+    y = y - 24
+
+    CreateCheckbox(content, L.OPT_SPELL_TOOLTIPS, 16, y,
+        function() return ScoopifyDB.showSpellTooltips ~= false end,
+        function(v) ScoopifyDB.showSpellTooltips = v end)
+    CreateCheckbox(content, L.OPT_RECORD_BANNER, 240, y,
+        function() return ScoopifyDB.showRecordBanner ~= false end,
+        function(v) ScoopifyDB.showRecordBanner = v end)
+    y = y - 24
+
+    CreateCheckbox(content, L.OPT_IGNORE_OVERHEAL, 16, y,
+        function() return ScoopifyDB.ignoreOverheal == true end,
+        function(v) ScoopifyDB.ignoreOverheal = v end)
+    CreateCheckbox(content, L.OPT_IGNORE_TRIVIAL, 240, y,
+        function() return ScoopifyDB.ignoreTrivialTargets == true end,
+        function(v) ScoopifyDB.ignoreTrivialTargets = v end)
+    y = y - 24
+
+    CreateCheckbox(content, L.OPT_AUTO_SCREENSHOT, 16, y,
+        function() return ScoopifyDB.autoScreenshot == true end,
+        function(v) ScoopifyDB.autoScreenshot = v end)
+    CreateCheckbox(content, L.OPT_COMBAT_ONLY, 240, y,
+        function() return ScoopifyDB.combatOnly == true end,
+        function(v) ScoopifyDB.combatOnly = v end)
+    y = y - 24
+
+    CreateCheckbox(content, L.OPT_MUTE_RAID, 16, y,
+        function() return ScoopifyDB.muteInRaid == true end,
+        function(v) ScoopifyDB.muteInRaid = v end)
+    CreateCheckbox(content, L.OPT_MUTE_DUNGEON, 240, y,
+        function() return ScoopifyDB.muteInDungeon == true end,
+        function(v) ScoopifyDB.muteInDungeon = v end)
+    y = y - 28
+
+    y = CreateRadioRow(content, L.OPT_ANNOUNCE, y, {
+        { text = L.ANNOUNCE_NONE, value = "none" },
+        { text = L.ANNOUNCE_SAY, value = "SAY" },
+        { text = L.ANNOUNCE_EMOTE, value = "EMOTE" },
+        { text = L.ANNOUNCE_PARTY, value = "PARTY" },
+        { text = L.ANNOUNCE_RAID, value = "RAID" },
+        { text = L.ANNOUNCE_GUILD, value = "GUILD" },
+    }, function() return ScoopifyDB.announceChannel or "none" end, function(v) ScoopifyDB.announceChannel = v end)
 
     -- Section 2: Sounds
     y = CreateSectionHeader(content, L.SEC_SOUNDS, y - 4)
@@ -638,7 +875,8 @@ function Options:Init()
 
     y = CreateSoundSelectorRow(content, L.OPT_PRIMARY_SOUND, y, false,
         function() return ScoopifyDB.soundId end,
-        function(v) ScoopifyDB.soundId = v end
+        function(v) ScoopifyDB.soundId = v end,
+        function() return ScoopifyDB.soundMode ~= "random" end
     )
 
     y = CreateSoundSelectorRow(content, L.OPT_CHAR_SOUND, y, true,
@@ -649,7 +887,8 @@ function Options:Init()
         function(v)
             local c = ns:GetCharData()
             c.soundId = (v ~= "none") and v or nil
-        end
+        end,
+        function() return ScoopifyDB.soundMode == "per_char" end
     )
 
     y = CreateSoundSelectorRow(content, L.OPT_HEAL_SOUND, y, true,
@@ -667,6 +906,12 @@ function Options:Init()
     poolContainer = CreateFrame("Frame", nil, content)
     poolContainer:SetPoint("TOPLEFT", 16, y)
     poolContainer:SetSize(500, 120)
+    baseContentHeight = math.abs(y) + 260
+    refreshCallbacks[#refreshCallbacks + 1] = function()
+        if poolContainer and poolContainer.SetAlpha then
+            poolContainer:SetAlpha(ScoopifyDB.soundMode == "random" and 1 or 0.45)
+        end
+    end
 
     -- Section 4: Custom Sound Files (anchored below poolContainer so it never overlaps)
     customSectionAnchor = CreateFrame("Frame", nil, content)

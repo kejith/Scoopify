@@ -62,10 +62,10 @@ Texts live in `Locales.lua`. English is the default; additional locales override
 
 ## Releases
 
-Releases are automatic. Bump `## Version:` in `Scoopify.toc` and push to `main`:
+Releases are automatic. Bump `## Version:` in `Scoopify.toc`, add a matching `## [<version>] - YYYY-MM-DD` section to `CHANGELOG.md`, and push to `main`:
 
 1. CI runs `tests/test_addon.py` and packages a test zip verified by `tests/check_package.py`.
-2. When the version has no tag yet, CI creates `v<version>` and triggers the release workflow, publishing automatically to GitHub Releases and CurseForge (when `CF_API_TOKEN` is configured).
+2. When the version has no tag yet, CI creates `v<version>` and triggers `release.yml`, which extracts that version's section from `CHANGELOG.md` (or uses the optional `workflow_dispatch` `changelog` input, falling back to git commits if omitted) and publishes with Markdown release notes to GitHub Releases and CurseForge (when `CF_API_TOKEN` is configured).
 
 ## Credits
 
