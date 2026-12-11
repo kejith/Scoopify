@@ -8,14 +8,19 @@ The addon speaks English and German and follows the language of the game client.
 
 ## Features
 
-- **Damage & Heal crit split:** Tracks **Damage** and **Heal** critical hits separately across your resettable **Current** counter, **Character Total**, **Account Total**, and separate damage/heal crit records (with independent toggles to track either or both).
-- **GoldPerHour-style WoW HUD:** Classic tooltip-border window with slim title bar (`Settings`, `Pause/Play`, `Reset Current`, `Close`), clean **DMG** & **HEAL** text counters, golden footer divider, horizontal resizing, and individual checkboxes in Settings to show or hide every single element (*Current Counter*, *Damage*, *Heal*, *Crit Records*, *Character Total*, *Account Total*). Flashes on crits (gold on new records, emerald green on heals) and displays a class-colored character leaderboard on hover.
-- **Flexible sound engine:**
+- **Damage & Heal crit split, per-spell records & streaks:** Tracks **Damage** and **Heal** critical hits separately across your resettable **Current** counter, **Character Total**, **Account Total**, **per-spell crit & normal records** (also shown directly in spell tooltips!), **crit streaks** (with optional HUD display and 3×/5×/10× milestone banners), and **session Crit %**.
+- **GoldPerHour-style WoW HUD & Record Splash Banner:** Classic tooltip-border window with slim title bar (`Settings`, `Pause/Play`, `Reset Current`, `Close`), clean **DMG** & **HEAL** text counters, optional Crit Streak display, golden footer divider, horizontal resizing, and individual checkboxes in Settings to show or hide every single element (*Current Counter*, *Damage*, *Heal*, *Crit Records*, *Crit Streak*, *Character Total*, *Account Total*). Flashes on crits (gold on new records, emerald green on heals), displays an optional on-screen **New Record Splash Banner**, supports optional **Auto-Screenshot** and **post-combat chat announcements**, and shows a class-colored character leaderboard on hover.
+- **Smart filters, throttling & context auto-mute:**
+  - Configurable **sound throttle / cooldown** and **playback chance (1–100%)** to prevent AoE audio spam.
+  - Independent filters for **DoT/HoT ticks**, **Auto-Attacks**, **Pet crits**, **Minimum Damage/Heal threshold**, **Overheal ignore**, **Trivial/grey targets**, **Spell Whitelist/Blacklist**, and **Target Blacklist** (editable in Settings or via slash commands).
+  - **Context auto-mute** toggles for Raids, Dungeons, PvP, and Solo play.
+- **Flexible sound engine & launcher integrations:**
   - **Single (Global):** Play one chosen sound for all characters.
   - **Random (Pool):** Randomly picks from your checked sound pool without playing the exact same sound twice in a row.
   - **Per Character:** Assign a different sound to each character.
   - **Heal Crit Sound & New Record Sound:** Optionally assign dedicated sounds for critical heals and new crit records.
-  - Ships with the classic `crit.mp3` sound plus 8 built-in WoW SoundKit presets, supports `LibSharedMedia-3.0` if installed, and lets you register your own `.mp3`/`.ogg` files or numeric SoundKit IDs right from the settings panel.
+  - Ships with the classic `crit.mp3` sound plus 8 built-in WoW SoundKit presets, supports `LibSharedMedia-3.0` if installed (with searchable sound picker dropdown), and lets you register your own `.mp3`/`.ogg` files or numeric SoundKit IDs right from the settings panel.
+  - Includes **Addon Compartment**, optional draggable **Minimap button**, and **LibDataBroker (`LDB`)** integration.
 - **Restriction-safe crit detection:** Uses `COMBAT_LOG_EVENT_UNFILTERED` when unrestricted and automatically falls back to `UNIT_COMBAT` (with `issecretvalue` guards and a configurable group filter) on clients where combat log reading is restricted.
 
 ## Installation
@@ -41,10 +46,12 @@ Both `/scoopify` and `/scoop` work:
 | `/scoop menu` | Open the settings panel |
 | `/scoop ui` | Show or hide the counter window |
 | `/scoop lock` | Lock or unlock the counter window |
-| `/scoop stats` | Print character and account-wide statistics in chat |
+| `/scoop stats` | Print character, streak, Crit %, and account-wide statistics in chat |
+| `/scoop records` | Print your top per-spell critical and normal records in chat |
 | `/scoop test` | Preview the active sound and HUD flash without incrementing counters |
 | `/scoop mode single\|random\|char` | Switch sound playback mode |
 | `/scoop theme [classic\|velvet\|vivid]` | Switch HUD color scheme (`Classic` / `Velvet Rose` / `Vivid Rose`) |
+| `/scoop throttle <sec>` / `/scoop chance <1-100>` | Configure sound cooldown throttle (seconds) and playback chance (%) |
 | `/scoop addsound <file> [name]` | Register a custom file from `Scoopify\sounds\` or a SoundKit ID |
 | `/scoop reset` / `reset current` | Reset the current counter only (keeps character & account totals) |
 | `/scoop reset char` | Reset current character counter and record (keeps account total) |
