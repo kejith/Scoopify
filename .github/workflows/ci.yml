@@ -50,10 +50,13 @@ jobs:
   tag:
     name: Tag a new version
     # A push to main whose .toc version has no tag yet becomes a release: this job creates the tag and
-    # starts the release workflow for it. Nothing happens while the version stays the same.
+    # starts the release workflow for it. The release runs as github-actions[bot], so this job waits for it
+    # and fails with it: that way a failed release shows up on the push that caused it.
+    # Nothing happens while the version stays the same.
     needs: [test, package]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: write
       actions: write
@@ -73,3 +76,25 @@ jobs:
           git push origin "$tag"
           gh workflow run release.yml --ref "$tag"
           echo "::notice::Started the release of $tag"
+
+          run_id=""
+          for _ in {1..12}; do
+            sleep 5
+            run_id=$(gh run list --workflow release.yml --branch "$tag" --event workflow_dispatch \
+              --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+            [ -n "$run_id" ] && break
+          done
+          if [ -z "$run_id" ]; then
+            echo "::error::The release run of $tag did not appear."
+            exit 1
+          fi
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run_id"
+          while [ "$(gh run view "$run_id" --json status --jq .status)" != "completed" ]; do
+            sleep 10
+          done
+          conclusion=$(gh run view "$run_id" --json conclusion --jq .conclusion)
+          if [ "$conclusion" != "success" ]; then
+            echo "::error::The release of $tag ended with '$conclusion': $url"
+            exit 1
+          fi
+          echo "::notice::Released $tag: $url"
