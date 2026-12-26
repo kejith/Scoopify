@@ -478,6 +478,24 @@ def test_counters_and_resets():
     print("PASS: test_counters_and_resets")
 
 
+def test_leftover_pvp_only_setting():
+    # Up to 1.7.1 the saved settings had a pvpOnly that nothing could switch on. Whatever is in there, crits sound.
+    for value in ("false", "true"):
+        lua, _ = make_env(pre_db_lua=f"""
+            ScoopifyDB = {{ schemaVersion = 4, pvpOnly = {value}, muteInRaid = true, totalScoops = 7, totalDamageScoops = 7 }}
+            IsInInstance = function() return INST_TYPE ~= "none", INST_TYPE end""")
+        g = lua.globals()
+        for n, (place, sounds) in enumerate({"none": 1, "party": 2, "pvp": 3, "raid": 3}.items()):
+            lua.execute(f"""INST_TYPE, TEST_TIME = "{place}", {200 + n}
+                FireEvent("UNIT_COMBAT", "target", "WOUND", "CRITICAL", 100)
+                RunTimers()""")
+            assert len(g.TEST_PLAYED) == sounds, (value, place)
+        assert g.ScoopifyDB.totalDamageScoops == 11 and g.ScoopifyDB.muteInRaid is True
+    lua, _ = make_env()
+    assert lua.globals().ScoopifyDB.pvpOnly is None
+    print("PASS: test_leftover_pvp_only_setting")
+
+
 def test_sounds_modes_and_custom():
     lua, ns = make_env(locale="enUS")
     db = lua.globals().ScoopifyDB
@@ -1229,6 +1247,7 @@ if __name__ == "__main__":
     test_toc_files_exist()
     test_locale_keys_are_used()
     test_counters_and_resets()
+    test_leftover_pvp_only_setting()
     test_sounds_modes_and_custom()
     test_cleu_and_group_filter()
     test_heal_and_damage_split()

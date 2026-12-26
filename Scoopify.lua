@@ -63,7 +63,6 @@ local DEFAULTS = {
     combatOnly = false,
     muteInRaid = false,
     muteInDungeon = false,
-    pvpOnly = false,
     minimapButton = false,
     soundThrottle = 0.1,
     soundChance = 100,
@@ -583,14 +582,11 @@ local function ShouldPlaySoundInContext()
     if ScoopifyDB.combatOnly and UnitAffectingCombat and not UnitAffectingCombat("player") then
         return false
     end
-    if (ScoopifyDB.muteInRaid or ScoopifyDB.muteInDungeon or ScoopifyDB.pvpOnly) and IsInInstance then
+    if (ScoopifyDB.muteInRaid or ScoopifyDB.muteInDungeon) and IsInInstance then
         local ok, inInst, instType = pcall(IsInInstance)
         if ok then
             if ScoopifyDB.muteInRaid and instType == "raid" then return false end
             if ScoopifyDB.muteInDungeon and instType == "party" then return false end
-            if ScoopifyDB.pvpOnly and instType ~= "pvp" and instType ~= "arena" then
-                if not (UnitIsPVP and UnitIsPVP("player")) then return false end
-            end
         end
     end
     return true
