@@ -758,15 +758,18 @@ function Options:Init()
         ns:TestCrit()
     end)
 
-    local testBannerBtn = CreateFrame("Button", nil, content, "UIPanelButtonTemplate")
-    testBannerBtn:SetSize(104, 22)
-    testBannerBtn:SetPoint("LEFT", testCritBtn, "RIGHT", 8, 0)
-    testBannerBtn:SetText(L.BTN_TEST_BANNER)
-    testBannerBtn:SetScript("OnClick", function()
-        if ns.UI and ns.UI.ShowRecordBanner then
-            ns.UI:ShowRecordBanner("damage", "Pyroblast", 4210, "Ragnaros")
-        end
-    end)
+    -- What needs the combat log is left out on clients that keep it from addons.
+    local hasCombatLog = ns:IsCLEUActive()
+
+    local testBannerBtn = hasCombatLog and CreateFrame("Button", nil, content, "UIPanelButtonTemplate")
+    if testBannerBtn then
+        testBannerBtn:SetSize(104, 22)
+        testBannerBtn:SetPoint("LEFT", testCritBtn, "RIGHT", 8, 0)
+        testBannerBtn:SetText(L.BTN_TEST_BANNER)
+        testBannerBtn:SetScript("OnClick", function()
+            ns.UI:ShowStreakBanner(5)
+        end)
+    end
     y = y - 34
 
     -- Color Scheme selector
@@ -799,17 +802,17 @@ function Options:Init()
     )
     y = y - 24
 
-    CreateCheckbox(content, L.OPT_SHOW_RECORDS, 16, y,
-        function() return ScoopifyDB.showRecords == true end,
-        function(v) ScoopifyDB.showRecords = v end
-    )
-    CreateCheckbox(content, L.OPT_SHOW_CHAR_TOTAL, 185, y,
+    CreateCheckbox(content, L.OPT_SHOW_CHAR_TOTAL, 16, y,
         function() return ScoopifyDB.showCharTotal == true end,
         function(v) ScoopifyDB.showCharTotal = v end
     )
-    CreateCheckbox(content, L.OPT_SHOW_ACC_TOTAL, 355, y,
+    CreateCheckbox(content, L.OPT_SHOW_ACC_TOTAL, 185, y,
         function() return ScoopifyDB.showAccountTotal == true end,
         function(v) ScoopifyDB.showAccountTotal = v end
+    )
+    CreateCheckbox(content, L.OPT_MINIMAP, 355, y,
+        function() return ScoopifyDB.minimapButton == true end,
+        function(v) ScoopifyDB.minimapButton = v end
     )
     y = y - 24
 
@@ -817,14 +820,12 @@ function Options:Init()
         function() return ScoopifyDB.autoHideMenu ~= false end,
         function(v) ScoopifyDB.autoHideMenu = v end
     )
-    CreateCheckbox(content, L.OPT_SHOW_STREAK, 185, y,
-        function() return ScoopifyDB.showStreak == true end,
-        function(v) ScoopifyDB.showStreak = v end
-    )
-    CreateCheckbox(content, L.OPT_MINIMAP, 355, y,
-        function() return ScoopifyDB.minimapButton == true end,
-        function(v) ScoopifyDB.minimapButton = v end
-    )
+    if hasCombatLog then
+        CreateCheckbox(content, L.OPT_SHOW_STREAK, 355, y,
+            function() return ScoopifyDB.showStreak == true end,
+            function(v) ScoopifyDB.showStreak = v end
+        )
+    end
     y = y - 30
 
     y = CreateRadioRow(content, L.OPT_GROUP_FILTER, y, {
@@ -833,7 +834,7 @@ function Options:Init()
         { text = L.GROUP_ALWAYS, value = "always" },
     }, function() return ScoopifyDB.groupFilter end, function(v) ScoopifyDB.groupFilter = v end)
 
-    -- Section: Filters, Records & Alerts (P0 / P1)
+    -- Section: Filters
     y = CreateSectionHeader(content, L.SEC_FILTERS, y - 4)
 
     CreateCyclerRow(content, L.OPT_THROTTLE, 16, y, { 0, 0.1, 0.3, 0.5, 1, 2, 5 },
@@ -846,139 +847,91 @@ function Options:Init()
         function(v) return tostring(v) .. "%" end)
     y = y - 28
 
-    CreateCyclerRow(content, L.OPT_MIN_DMG, 16, y, { 0, 100, 500, 1000, 2500, 5000 },
-        function() return ScoopifyDB.minDamage or 0 end,
-        function(v) ScoopifyDB.minDamage = v end,
-        function(v) return v == 0 and L.ANNOUNCE_NONE or ns:FormatNumber(v) end)
-    CreateCyclerRow(content, L.OPT_MIN_HEAL, 275, y, { 0, 100, 500, 1000, 2500, 5000 },
-        function() return ScoopifyDB.minHeal or 0 end,
-        function(v) ScoopifyDB.minHeal = v end,
-        function(v) return v == 0 and L.ANNOUNCE_NONE or ns:FormatNumber(v) end)
-    y = y - 28
-
-    CreateCheckbox(content, L.OPT_TRACK_DOTS, 16, y,
-        function() return ScoopifyDB.trackDots ~= false end,
-        function(v) ScoopifyDB.trackDots = v end)
-    CreateCheckbox(content, L.OPT_TRACK_HOTS, 240, y,
-        function() return ScoopifyDB.trackHots ~= false end,
-        function(v) ScoopifyDB.trackHots = v end)
-    y = y - 24
-
-    CreateCheckbox(content, L.OPT_TRACK_AUTO, 16, y,
-        function() return ScoopifyDB.trackAutoAttacks ~= false end,
-        function(v) ScoopifyDB.trackAutoAttacks = v end)
-    CreateCheckbox(content, L.OPT_TRACK_PETS, 240, y,
-        function() return ScoopifyDB.trackPets == true end,
-        function(v) ScoopifyDB.trackPets = v end)
-    y = y - 24
-
-    CreateCheckbox(content, L.OPT_SPELL_TOOLTIPS, 16, y,
-        function() return ScoopifyDB.showSpellTooltips ~= false end,
-        function(v) ScoopifyDB.showSpellTooltips = v end)
-    CreateCheckbox(content, L.OPT_RECORD_BANNER, 240, y,
-        function() return ScoopifyDB.showRecordBanner ~= false end,
-        function(v) ScoopifyDB.showRecordBanner = v end)
-    y = y - 24
-
-    CreateCheckbox(content, L.OPT_IGNORE_OVERHEAL, 16, y,
-        function() return ScoopifyDB.ignoreOverheal == true end,
-        function(v) ScoopifyDB.ignoreOverheal = v end)
-    CreateCheckbox(content, L.OPT_IGNORE_TRIVIAL, 240, y,
-        function() return ScoopifyDB.ignoreTrivialTargets == true end,
-        function(v) ScoopifyDB.ignoreTrivialTargets = v end)
-    y = y - 24
-
-    CreateCheckbox(content, L.OPT_AUTO_SCREENSHOT, 16, y,
-        function() return ScoopifyDB.autoScreenshot == true end,
-        function(v) ScoopifyDB.autoScreenshot = v end)
-    CreateCheckbox(content, L.OPT_COMBAT_ONLY, 240, y,
-        function() return ScoopifyDB.combatOnly == true end,
-        function(v) ScoopifyDB.combatOnly = v end)
-    y = y - 24
-
     CreateCheckbox(content, L.OPT_MUTE_RAID, 16, y,
         function() return ScoopifyDB.muteInRaid == true end,
         function(v) ScoopifyDB.muteInRaid = v end)
     CreateCheckbox(content, L.OPT_MUTE_DUNGEON, 240, y,
         function() return ScoopifyDB.muteInDungeon == true end,
         function(v) ScoopifyDB.muteInDungeon = v end)
+    y = y - 24
+
+    CreateCheckbox(content, L.OPT_COMBAT_ONLY, 16, y,
+        function() return ScoopifyDB.combatOnly == true end,
+        function(v) ScoopifyDB.combatOnly = v end)
     y = y - 28
 
-    y = CreateRadioRow(content, L.OPT_ANNOUNCE, y, {
-        { text = L.ANNOUNCE_NONE, value = "none" },
-        { text = L.ANNOUNCE_SAY, value = "SAY" },
-        { text = L.ANNOUNCE_EMOTE, value = "EMOTE" },
-        { text = L.ANNOUNCE_PARTY, value = "PARTY" },
-        { text = L.ANNOUNCE_RAID, value = "RAID" },
-        { text = L.ANNOUNCE_GUILD, value = "GUILD" },
-    }, function() return ScoopifyDB.announceChannel or "none" end, function(v) ScoopifyDB.announceChannel = v end)
+    if hasCombatLog then
+        CreateCyclerRow(content, L.OPT_MIN_DMG, 16, y, { 0, 100, 500, 1000, 2500, 5000 },
+            function() return ScoopifyDB.minDamage or 0 end,
+            function(v) ScoopifyDB.minDamage = v end,
+            function(v) return v == 0 and L.ANNOUNCE_NONE or ns:FormatNumber(v) end)
+        CreateCyclerRow(content, L.OPT_MIN_HEAL, 275, y, { 0, 100, 500, 1000, 2500, 5000 },
+            function() return ScoopifyDB.minHeal or 0 end,
+            function(v) ScoopifyDB.minHeal = v end,
+            function(v) return v == 0 and L.ANNOUNCE_NONE or ns:FormatNumber(v) end)
+        y = y - 28
 
-    y = CreateRadioRow(content, L.OPT_SPELL_FILTER_MODE, y, {
-        { text = L.FILTER_OFF, value = "off" },
-        { text = L.FILTER_BLACKLIST, value = "blacklist" },
-        { text = L.FILTER_WHITELIST, value = "whitelist" },
-    }, function() return ScoopifyDB.spellFilterMode or "off" end, function(v) ScoopifyDB.spellFilterMode = v end)
+        CreateCheckbox(content, L.OPT_TRACK_DOTS, 16, y,
+            function() return ScoopifyDB.trackDots ~= false end,
+            function(v) ScoopifyDB.trackDots = v end)
+        CreateCheckbox(content, L.OPT_TRACK_HOTS, 240, y,
+            function() return ScoopifyDB.trackHots ~= false end,
+            function(v) ScoopifyDB.trackHots = v end)
+        y = y - 24
 
-    local sfLbl = content:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    sfLbl:SetPoint("TOPLEFT", 16, y - 4)
-    sfLbl:SetText(L.OPT_SPELL_FILTER_ADD)
-    local sfBox = CreateFrame("EditBox", nil, content, "InputBoxTemplate")
-    sfBox:SetSize(160, 22)
-    sfBox:SetPoint("LEFT", sfLbl, "RIGHT", 8, 0)
-    if sfBox.SetAutoFocus then sfBox:SetAutoFocus(false) end
-    local sfAdd = CreateFrame("Button", nil, content, "UIPanelButtonTemplate")
-    sfAdd:SetSize(64, 22)
-    sfAdd:SetPoint("LEFT", sfBox, "RIGHT", 6, 0)
-    sfAdd:SetText(L.BTN_ADD)
-    sfAdd:SetScript("OnClick", function()
-        local raw = (sfBox:GetText() or ""):match("^%s*(.-)%s*$")
-        if raw ~= "" then
-            ScoopifyDB.spellFilterList = ScoopifyDB.spellFilterList or {}
-            local id = tonumber(raw)
-            ScoopifyDB.spellFilterList[id or raw:lower()] = true
-            sfBox:SetText("")
+        CreateCheckbox(content, L.OPT_TRACK_AUTO, 16, y,
+            function() return ScoopifyDB.trackAutoAttacks ~= false end,
+            function(v) ScoopifyDB.trackAutoAttacks = v end)
+        CreateCheckbox(content, L.OPT_TRACK_PETS, 240, y,
+            function() return ScoopifyDB.trackPets == true end,
+            function(v) ScoopifyDB.trackPets = v end)
+        y = y - 24
+
+        CreateCheckbox(content, L.OPT_IGNORE_OVERHEAL, 16, y,
+            function() return ScoopifyDB.ignoreOverheal == true end,
+            function(v) ScoopifyDB.ignoreOverheal = v end)
+        CreateCheckbox(content, L.OPT_STREAK_BANNER, 240, y,
+            function() return ScoopifyDB.showStreakBanner ~= false end,
+            function(v) ScoopifyDB.showStreakBanner = v end)
+        y = y - 28
+
+        y = CreateRadioRow(content, L.OPT_SPELL_FILTER_MODE, y, {
+            { text = L.FILTER_OFF, value = "off" },
+            { text = L.FILTER_BLACKLIST, value = "blacklist" },
+            { text = L.FILTER_WHITELIST, value = "whitelist" },
+        }, function() return ScoopifyDB.spellFilterMode or "off" end, function(v) ScoopifyDB.spellFilterMode = v end)
+
+        local sfLbl = content:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+        sfLbl:SetPoint("TOPLEFT", 16, y - 4)
+        sfLbl:SetText(L.OPT_SPELL_FILTER_ADD)
+        local sfBox = CreateFrame("EditBox", nil, content, "InputBoxTemplate")
+        sfBox:SetSize(160, 22)
+        sfBox:SetPoint("LEFT", sfLbl, "RIGHT", 8, 0)
+        if sfBox.SetAutoFocus then sfBox:SetAutoFocus(false) end
+        local sfAdd = CreateFrame("Button", nil, content, "UIPanelButtonTemplate")
+        sfAdd:SetSize(84, 22)
+        sfAdd:SetPoint("LEFT", sfBox, "RIGHT", 6, 0)
+        sfAdd:SetText(L.BTN_ADD)
+        sfAdd:SetScript("OnClick", function()
+            local raw = (sfBox:GetText() or ""):match("^%s*(.-)%s*$")
+            if raw ~= "" then
+                ScoopifyDB.spellFilterList = ScoopifyDB.spellFilterList or {}
+                local id = tonumber(raw)
+                ScoopifyDB.spellFilterList[id or raw:lower()] = true
+                sfBox:SetText("")
+                ns:NotifyVisuals()
+            end
+        end)
+        local sfClr = CreateFrame("Button", nil, content, "UIPanelButtonTemplate")
+        sfClr:SetSize(64, 22)
+        sfClr:SetPoint("LEFT", sfAdd, "RIGHT", 4, 0)
+        sfClr:SetText(L.BTN_CLEAR)
+        sfClr:SetScript("OnClick", function()
+            ScoopifyDB.spellFilterList = {}
             ns:NotifyVisuals()
-        end
-    end)
-    local sfClr = CreateFrame("Button", nil, content, "UIPanelButtonTemplate")
-    sfClr:SetSize(64, 22)
-    sfClr:SetPoint("LEFT", sfAdd, "RIGHT", 4, 0)
-    sfClr:SetText(L.BTN_CLEAR)
-    sfClr:SetScript("OnClick", function()
-        ScoopifyDB.spellFilterList = {}
-        ns:NotifyVisuals()
-    end)
-    y = y - 28
-
-    local tbLbl = content:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    tbLbl:SetPoint("TOPLEFT", 16, y - 4)
-    tbLbl:SetText(L.OPT_TARGET_BLACKLIST)
-    local tbBox = CreateFrame("EditBox", nil, content, "InputBoxTemplate")
-    tbBox:SetSize(150, 22)
-    tbBox:SetPoint("LEFT", tbLbl, "RIGHT", 8, 0)
-    if tbBox.SetAutoFocus then tbBox:SetAutoFocus(false) end
-    local tbAdd = CreateFrame("Button", nil, content, "UIPanelButtonTemplate")
-    tbAdd:SetSize(64, 22)
-    tbAdd:SetPoint("LEFT", tbBox, "RIGHT", 6, 0)
-    tbAdd:SetText(L.BTN_ADD)
-    tbAdd:SetScript("OnClick", function()
-        local raw = (tbBox:GetText() or ""):match("^%s*(.-)%s*$")
-        if raw ~= "" then
-            ScoopifyDB.targetBlacklist = ScoopifyDB.targetBlacklist or {}
-            ScoopifyDB.targetBlacklist[raw:lower()] = true
-            tbBox:SetText("")
-            ns:NotifyVisuals()
-        end
-    end)
-    local tbClr = CreateFrame("Button", nil, content, "UIPanelButtonTemplate")
-    tbClr:SetSize(64, 22)
-    tbClr:SetPoint("LEFT", tbAdd, "RIGHT", 4, 0)
-    tbClr:SetText(L.BTN_CLEAR)
-    tbClr:SetScript("OnClick", function()
-        ScoopifyDB.targetBlacklist = {}
-        ns:NotifyVisuals()
-    end)
-    y = y - 30
+        end)
+        y = y - 28
+    end
 
     -- Section 2: Sounds
     y = CreateSectionHeader(content, L.SEC_SOUNDS, y - 4)
@@ -1016,11 +969,6 @@ function Options:Init()
     y = CreateSoundSelectorRow(content, L.OPT_HEAL_SOUND, y, true,
         function() return ScoopifyDB.healSoundId or "none" end,
         function(v) ScoopifyDB.healSoundId = v end
-    )
-
-    y = CreateSoundSelectorRow(content, L.OPT_RECORD_SOUND, y, true,
-        function() return ScoopifyDB.recordSoundId or "none" end,
-        function(v) ScoopifyDB.recordSoundId = v end
     )
 
     -- Section 3: Random Sound Pool

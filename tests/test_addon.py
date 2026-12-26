@@ -30,6 +30,10 @@ def toc_lua_files():
     return files
 
 
+def toc_version():
+    return next(line.split(":", 1)[1].strip() for line in read_file("Scoopify.toc").splitlines() if line.startswith("## Version:"))
+
+
 def new_runtime(locale="deDE", pre_db_lua=None, cleu_restricted=True):
     """The stubbed game, before the addon is loaded."""
     lua = LuaRuntime(unpack_returned_tuples=True)
@@ -55,8 +59,6 @@ def new_runtime(locale="deDE", pre_db_lua=None, cleu_restricted=True):
     _G.TEST_TOOLTIP_LINES = {}
     _G.TEST_TOOLTIP_OWNER = nil
     _G.TEST_TOOLTIP_ANCHOR = nil
-    _G.TEST_STATS = {}
-    _G.TEST_STATS_CAT_ONLY = false
     _G.TEST_UNIT_NAMES = {}
     _G.TEST_SPELLS = {}
     _G.TEST_ATTACK_SPEED = { 2.4, nil, 1.8 }
@@ -144,26 +146,6 @@ def new_runtime(locale="deDE", pre_db_lua=None, cleu_restricted=True):
     function UnitExists() return _G.TEST_TARGET_EXISTS end
     function IsShiftKeyDown() return false end
     function IsControlKeyDown() return _G.TEST_CTRL_DOWN == true end
-
-    function GetCategoryNumAchievements(catID)
-        if catID == 141 then return 2 end
-        return 0
-    end
-
-    function GetStatistic(arg1, arg2)
-        if arg2 ~= nil then
-            if arg1 == 141 then
-                local ids = { 193, 189 }
-                local sid = ids[arg2]
-                if sid then
-                    return _G.TEST_STATS[sid] or "--", false, sid
-                end
-            end
-            return "--", true, nil
-        end
-        if _G.TEST_STATS_CAT_ONLY then return nil end
-        return _G.TEST_STATS[arg1] or "--"
-    end
 
     function issecretvalue(v)
         return type(v) == "table" and v.__secret == true
@@ -363,6 +345,11 @@ def new_runtime(locale="deDE", pre_db_lua=None, cleu_restricted=True):
 
     lua.execute(f'function GetLocale() return "{locale}" end')
     lua.execute(f'_G.TEST_CLEU_RESTRICTED = {"true" if cleu_restricted else "false"}')
+    if cleu_restricted:
+        # Forever, seen in the game: the function that reads the combat log does not exist there.
+        lua.execute("C_CombatLog.GetCurrentEventInfo = nil")
+    lua.globals().TEST_VERSION = toc_version()
+    lua.execute('C_AddOns = { GetAddOnMetadata = function(_, key) return key == "Version" and TEST_VERSION or nil end }')
 
     if pre_db_lua:
         lua.execute(pre_db_lua)
@@ -411,7 +398,6 @@ def test_counters_and_resets():
             uiX = 123,
             uiY = -45,
             totalScoops = 250,
-            recordPlayer = 1850,
             channel = "SFX",
         }
         """,
@@ -420,7 +406,6 @@ def test_counters_and_resets():
     assert db.totalScoops == 250
     assert db.totalDamageScoops == 250
     assert db.totalHealScoops == 0
-    assert db.recordPlayer == 1850
     assert db.channel == "SFX"
     assert db.color == "|cffFF00AA"
 
@@ -433,9 +418,6 @@ def test_counters_and_resets():
     assert db.totalScoops == 252
     assert db.characters["Alpha-Everlook"].scoops == 2
     assert db.characters["Alpha-Everlook"].currentScoops == 2
-    assert db.characters["Alpha-Everlook"].record == 2100
-    assert db.recordPlayer == 2100
-    assert db.recordChar == "Alpha"
     assert ns.sessionScoops == 2
 
     # Reset current counter only: keeps both character total and account total!
@@ -443,9 +425,7 @@ def test_counters_and_resets():
     assert db.characters["Alpha-Everlook"].currentScoops == 0
     assert ns.sessionScoops == 0
     assert db.characters["Alpha-Everlook"].scoops == 2, "Char total must survive current reset"
-    assert db.characters["Alpha-Everlook"].record == 2100, "Char record must survive current reset"
     assert db.totalScoops == 252, "Account total must survive current reset"
-    assert db.recordPlayer == 2100, "Account record must survive current reset"
 
     # Secret value amount should still count crit safely
     lua.execute('_G.TEST_TIME = 102.0; FireEvent("UNIT_COMBAT", "target", "WOUND", "CRITICAL", { __secret = true })')
@@ -469,7 +449,6 @@ def test_counters_and_resets():
     # Reset single character keeps global total
     ns.ResetCharacter(ns)
     assert db.characters["Beta-Everlook"].scoops == 0
-    assert db.characters["Beta-Everlook"].record == 0
     assert db.totalScoops == 254
     assert db.characters["Alpha-Everlook"].scoops == 3
 
@@ -477,7 +456,6 @@ def test_counters_and_resets():
     db.characters["Alpha-Everlook"].soundId = "wow_coin"
     ns.ResetAll(ns)
     assert db.totalScoops == 0
-    assert db.recordPlayer == 0
     assert db.characters["Alpha-Everlook"].scoops == 0
     assert db.characters["Alpha-Everlook"].soundId == "wow_coin"
     print("PASS: test_counters_and_resets")
@@ -493,18 +471,12 @@ def test_sounds_modes_and_custom():
     lua.execute("RunTimers()")
     assert played[1].kind == "file" and played[1].path.endswith("Scoopify\\sounds\\crit.mp3")
 
-    # Special record sound
-    db.recordSoundId = "wow_epicloot"
-    lua.execute('_G.TEST_TIME = 106.0; FireEvent("UNIT_COMBAT", "target", "WOUND", "CRITICAL", 999)')
-    lua.execute("RunTimers()")
-    assert played[2].kind == "kit" and played[2].kit == 31578
-
     # Per-character sound mode
     db.soundMode = "per_char"
     db.characters["Alpha-Everlook"].soundId = "wow_ready"
     lua.execute('_G.TEST_TIME = 107.0; FireEvent("UNIT_COMBAT", "target", "WOUND", "CRITICAL", 400)')
     lua.execute("RunTimers()")
-    assert played[3].kind == "kit" and played[3].kit == 8960
+    assert played[2].kind == "kit" and played[2].kit == 8960
 
     # Random pool avoids immediate repeats
     db.soundMode = "random"
@@ -548,7 +520,6 @@ def test_cleu_and_group_filter():
     RunTimers()
     """)
     assert db.totalScoops == 1
-    assert db.recordPlayer == 777
 
     lua.execute("""
     _G.TEST_TIME = 111.0
@@ -589,9 +560,9 @@ def test_ui_options_and_slash():
 
     # Test configurable HUD elements & responsive widths
     for cfg in (
-        {"showCurrent": True, "showDamage": True, "showHeal": True, "showRecords": True, "showCharTotal": True, "showAccountTotal": True},
-        {"showCurrent": True, "showDamage": False, "showHeal": False, "showRecords": False, "showCharTotal": True, "showAccountTotal": True},
-        {"showCurrent": False, "showDamage": False, "showHeal": False, "showRecords": False, "showCharTotal": False, "showAccountTotal": False},
+        {"showCurrent": True, "showDamage": True, "showHeal": True, "showCharTotal": True, "showAccountTotal": True},
+        {"showCurrent": True, "showDamage": False, "showHeal": False, "showCharTotal": True, "showAccountTotal": True},
+        {"showCurrent": False, "showDamage": False, "showHeal": False, "showCharTotal": False, "showAccountTotal": False},
     ):
         for k, v in cfg.items():
             db[k] = v
@@ -604,7 +575,6 @@ def test_ui_options_and_slash():
     db.showCurrent = True
     db.showDamage = True
     db.showHeal = True
-    db.showRecords = False
     db.showCharTotal = False
     db.showAccountTotal = False
     db.autoHideMenu = True
@@ -672,8 +642,8 @@ def test_ui_options_and_slash():
     assert db.active is False
     ns.UI.toggleButton._scripts["OnClick"](ns.UI.toggleButton)
     assert db.active is True
-    ns.UI.Flash(ns.UI, True, "damage")
-    ns.UI.Flash(ns.UI, False, "heal")
+    ns.UI.Flash(ns.UI, "damage")
+    ns.UI.Flash(ns.UI, "heal")
 
     ns.UI.settingsButton._scripts["OnClick"](ns.UI.settingsButton)
     assert lua.globals().TEST_OPENED_CAT == 42
@@ -765,8 +735,6 @@ def test_heal_and_damage_split():
     assert db.totalHealScoops == 1
     assert c.currentScoops == 2 and c.currentDamageScoops == 1 and c.currentHealScoops == 1
     assert c.damageScoops == 1 and c.healScoops == 1
-    assert c.record == 1500 and c.recordHeal == 1800
-    assert db.recordPlayer == 1500 and db.recordHeal == 1800
     # Second sound played should be the dedicated heal sound (wow_quest = 878)
     assert played[2].kind == "kit" and played[2].kit == 878
 
@@ -804,7 +772,6 @@ def test_heal_and_damage_split():
     RunTimers()
     """)
     assert db2.totalHealScoops == 2
-    assert db2.recordHeal == 1250
 
     # Disabling trackHeal ignores subsequent heal crits
     db2.trackHeal = False
@@ -830,7 +797,6 @@ def test_compact_hud_and_migration():
             schemaVersion = 2,
             showCharTotal = true,
             showAccountTotal = true,
-            showRecords = true,
             totalScoops = 720,
             totalDamageScoops = 689,
             totalHealScoops = 31,
@@ -843,20 +809,17 @@ def test_compact_hud_and_migration():
     assert db.groupFilter == "smart"
     assert db.showCharTotal is False
     assert db.showAccountTotal is False
-    assert db.showRecords is False
     assert ns.UI.frame.GetHeight(ns.UI.frame) == 28
     assert ns.UI.menuBar.IsShown(ns.UI.menuBar) is False
     assert ns.UI.totalText.IsShown(ns.UI.totalText) is True
     assert ns.UI.dmgText.IsShown(ns.UI.dmgText) is True
     assert ns.UI.healText.IsShown(ns.UI.healText) is True
 
-    # Tooltip contains all minimized stats (Char total, Account total, Records, Breakdown)
+    # Tooltip contains all minimized stats (Char total, Account total, Breakdown)
     lua.execute("ScoopifyCounterFrame._mouseOver = true; ScoopifyCounterFrame._scripts.OnEnter(ScoopifyCounterFrame)")
     tooltip_text = "\n".join(lua.globals().TEST_TOOLTIP_LINES.values())
     assert "Character Total" in tooltip_text
     assert "Account Total" in tooltip_text
-    assert "Damage Record" in tooltip_text
-    assert "Heal Record" in tooltip_text
 
     # Near top edge of screen: menu flips below main frame instead of clipping offscreen
     lua.execute("ScoopifyCounterFrame._top = 1075; ScoopifyCounterFrame._scripts.OnEnter(ScoopifyCounterFrame)")
@@ -891,56 +854,90 @@ def test_compact_hud_and_migration():
     print("PASS: test_compact_hud_and_migration")
 
 
-def test_secret_amount_records_via_statistics():
-    # 1) WoW Forever (secret UNIT_COMBAT amount + Blizzard Statistics 193/189 via 2-arg fallback)
-    lua, ns = make_env(
-        locale="deDE",
-        cleu_restricted=True,
-        pre_db_lua="""
-        _G.TEST_STATS_CAT_ONLY = true
-        _G.TEST_STATS[193] = "1.250"
-        _G.TEST_STATS[189] = "640"
-        """,
-    )
-    db = lua.globals().ScoopifyDB
-    c = db.characters["Alpha-Everlook"]
-    assert c.record == 1250
-    assert c.recordHeal == 640
-    assert db.recordPlayer == 1250 and db.recordChar == "Alpha"
-    assert db.recordHeal == 640 and db.recordHealChar == "Alpha"
+# What a player of 1.7.0 may have saved: records and everything that hung on them switched on.
+OLD_SAVED = """
+ScoopifyDB = {
+    schemaVersion = 4, showRecords = true, showStreak = true, showRecordBanner = true, recordSoundId = "wow_epicloot",
+    announceChannel = "SAY", autoScreenshot = true, minDamage = 5000, spellFilterMode = "whitelist",
+    recordPlayer = 1874, recordChar = "Alpha", recordHeal = 566, recordHealChar = "Alpha",
+    characters = { ["Alpha-Everlook"] = { name = "Alpha", realm = "Everlook", scoops = 5, record = 1874, recordHeal = 566, bestStreak = 5,
+        spellRecords = { Pyroblast = { crit = 1874, normal = 900, spellID = 11366 } } } },
+}
+function GetStatistic() return "2480" end
+TEST_CHATS, TEST_SHOTS = 0, 0
+function SendChatMessage() TEST_CHATS = TEST_CHATS + 1 end
+function Screenshot() TEST_SHOTS = TEST_SHOTS + 1 end
+"""
 
-    # 2) Combat crit with secret amount + CRITERIA_UPDATE updates records & plays record sound
-    db.recordSoundId = "wow_epicloot"
+
+def everything_said(lua):
+    """Every text of the windows, the settings, the tooltip and the chat."""
     lua.execute("""
-    _G.TEST_PLAYED = {}
-    _G.TEST_TIME = 300.0
-    FireEvent("UNIT_COMBAT", "target", "WOUND", "CRITICAL", { __secret = true })
-    RunTimers()
-    _G.TEST_TIME = 300.6
-    _G.TEST_STATS[193] = "2480"
-    FireEvent("CRITERIA_UPDATE")
+        SlashCmdList.SCOOPIFY("")
+        SlashCmdList.SCOOPIFY("stats")
+        SlashCmdList.SCOOPIFY("test")
+        ScoopifyCounterFrame._scripts.OnEnter(ScoopifyCounterFrame)
+        TEST_TEXTS = {}
+        for _, w in ipairs(TEST_FRAMES) do
+            if w._shown then table.insert(TEST_TEXTS, w._text) end
+        end
+        for _, list in ipairs({ TEST_TOOLTIP_LINES, TEST_LOGS }) do
+            for _, line in ipairs(list) do table.insert(TEST_TEXTS, line) end
+        end
     """)
-    assert c.record == 2480
-    assert db.recordPlayer == 2480
-    played = lua.globals().TEST_PLAYED
-    assert any(p.kind == "kit" and p.kit == 31578 for p in played.values()), "Record sound should trigger on new statistic record"
+    return "\n".join(lua.globals().TEST_TEXTS.values())
 
-    # 3) ResetCharacter snapshots statistic baseline so old Blizzard stat does NOT overwrite 0
-    ns.ResetCharacter(ns)
-    assert c.record == 0 and c.recordHeal == 0
-    lua.execute('_G.TEST_TIME = 305.0; FireEvent("CRITERIA_UPDATE")')
-    assert c.record == 0 and c.recordHeal == 0
 
-    # Beating the baseline registers as a new record again
-    lua.execute("""
-    _G.TEST_TIME = 310.0
-    FireEvent("UNIT_COMBAT", "player", "HEAL", "CRITICAL", { __secret = true })
-    _G.TEST_STATS[189] = "910"
-    RunTimers()
-    """)
-    assert c.recordHeal == 910
-    assert db.recordHeal == 910
-    print("PASS: test_secret_amount_records_via_statistics")
+def test_forever_offers_only_what_works():
+    for locale in ("enUS", "deDE"):
+        lua, ns = make_env(locale=locale, pre_db_lua=OLD_SAVED)
+        db = lua.globals().ScoopifyDB
+        assert ns.IsCLEUActive(ns) is False
+        for n in range(12):
+            lua.execute(f"""
+                TEST_TIME = {200 + n}
+                FireEvent("UNIT_COMBAT", "target", "WOUND", "CRITICAL", {{ __secret = true }})
+                FireEvent("CRITERIA_UPDATE")
+                FireEvent("PLAYER_REGEN_ENABLED")
+                RunTimers()
+            """)
+        assert db.totalDamageScoops == 12, "a saved filter without effect must not stop the counter"
+        said = everything_said(lua)
+        texts = [ns.L[k] for k in ("TT_STREAK", "HUD_STREAK_LABEL", "OPT_SHOW_STREAK", "OPT_STREAK_BANNER", "BTN_TEST_BANNER", "TT_CRIT_RATE",
+                                   "OPT_MIN_DMG", "OPT_MIN_HEAL", "OPT_TRACK_DOTS", "OPT_TRACK_HOTS", "OPT_TRACK_AUTO", "OPT_TRACK_PETS",
+                                   "OPT_IGNORE_OVERHEAL", "OPT_SPELL_FILTER_MODE", "OPT_SPELL_FILTER_ADD")]
+        for text in texts + ["Record", "RECORD", "Rekord", "REKORD", "1.874", "1,874", "2.480", "2,480"]:
+            assert text not in said, f"{locale}: {text!r} is offered or shown without the combat log"
+        assert ns.L.OPT_MUTE_RAID in said and ns.L.TT_ACCOUNT_TOTAL in said
+        assert toc_version() in said, "the settings must name the version of the .toc"
+        assert ns.UI.streakBanner is None
+        assert lua.globals().TEST_CHATS == 0 and lua.globals().TEST_SHOTS == 0
+        assert not any(p.kit == 31578 for p in lua.globals().TEST_PLAYED.values()), "the record sound must stay silent"
+        lua.globals().SlashCmdList["SCOOPIFY"]("filter off")
+        assert ns.L.FILTER_NEEDS_LOG in list(lua.globals().TEST_LOGS.values())[-1] and db.spellFilterMode == "whitelist"
+        # The old records stay in the file, unused.
+        assert db.recordPlayer == 1874 and db.characters["Alpha-Everlook"].spellRecords["Pyroblast"].crit == 1874
+    print("PASS: test_forever_offers_only_what_works")
+
+
+def test_no_records_with_combat_log():
+    for locale in ("enUS", "deDE"):
+        lua, ns = make_env(locale=locale, cleu_restricted=False, pre_db_lua=OLD_SAVED + 'ScoopifyDB.minDamage, ScoopifyDB.spellFilterMode = 0, "off"')
+        lua.execute("""
+            TEST_TIME = 200.0
+            TEST_CLEU_EVENT = { 0, "SPELL_DAMAGE", false, "Player-1234-00000001", "Alpha", 0x511, 0, "Creature-1", "Ragnaros", 0, 0, 11366, "Pyroblast", 4, 4200, 0, 4, 0, 0, 0, true }
+            FireEvent("COMBAT_LOG_EVENT_UNFILTERED")
+            FireEvent("PLAYER_REGEN_ENABLED")
+            RunTimers()
+        """)
+        said = everything_said(lua)
+        assert "Record" not in said and "Rekord" not in said and "REKORD" not in said
+        assert ns.L.TT_CRIT_RATE in said and ns.L.OPT_SHOW_STREAK in said and ns.L.OPT_MIN_DMG in said
+        assert lua.globals().TEST_CHATS == 0 and lua.globals().TEST_SHOTS == 0
+    # Whoever had switched the banner off keeps it off.
+    lua, _ = make_env(pre_db_lua="ScoopifyDB = { schemaVersion = 4, showRecordBanner = false }")
+    assert lua.globals().ScoopifyDB.showStreakBanner is False
+    print("PASS: test_no_records_with_combat_log")
 
 
 def test_smart_group_attribution():
@@ -1088,7 +1085,6 @@ def test_color_scheme_velvet_rose():
     assert "|cff9EE6C8" in ns.UI.healText._text
     assert ns.GetChatColor(ns, "prefix") == "|cffF49AC1"
     assert ns.GetChatColor(ns, "heal") == "|cff9EE6C8"
-    assert ns.GetChatColor(ns, "record") == "|cffF5C2D1"
     assert db.color == "|cff112233"
 
     # Switch to Vivid Rose via bare /scoop theme cycle (velvet_rose -> vivid_rose)
@@ -1105,11 +1101,10 @@ def test_color_scheme_velvet_rose():
     assert "|cff72F5C8" in ns.UI.healText._text
     assert ns.GetChatColor(ns, "prefix") == "|cffFF6BB8"
     assert ns.GetChatColor(ns, "heal") == "|cff72f5c8"
-    assert ns.GetChatColor(ns, "record") == "|cffFFE2B8"
     assert db.color == "|cff112233"
 
     # Crit flash uses Vivid Rose accents
-    ns.UI.Flash(ns.UI, False, "damage")
+    ns.UI.Flash(ns.UI, "damage")
     assert ns.UI.flashOverlay._shown
     assert abs(ns.UI.flashOverlay._color[1] - 1.0) < 0.01
     assert abs(ns.UI.flashOverlay._color[3] - 0.651) < 0.01
@@ -1134,16 +1129,8 @@ def test_p0_p1_features_and_bugfixes():
         cleu_restricted=False,
         pre_db_lua="""
         ScoopifyDB = { schemaVersion = 4 }
-        _G.TEST_STATS = { [193] = "9999", [189] = "5555" }
-        GetStatistic = function(id) return _G.TEST_STATS[id] end
-        _G.TEST_SHOTS = 0
-        Screenshot = function() _G.TEST_SHOTS = _G.TEST_SHOTS + 1 end
-        _G.TEST_CHATS = {}
-        SendChatMessage = function(msg, ch) _G.TEST_CHATS[#_G.TEST_CHATS + 1] = { msg = msg, ch = ch } end
         _G.IN_COMBAT = false
         UnitAffectingCombat = function() return _G.IN_COMBAT end
-        IsInGroup = function() return true end
-        IsInRaid = function() return false end
         _G.INST_TYPE = "none"
         IsInInstance = function() return _G.INST_TYPE ~= "none", _G.INST_TYPE end
         """,
@@ -1151,18 +1138,10 @@ def test_p0_p1_features_and_bugfixes():
     db = lua.globals().ScoopifyDB
     slash = lua.globals().SlashCmdList["SCOOPIFY"]
 
-    # 1. ResetAll bugfix: statHitBaseline & statHealBaseline MUST be set to current Blizzard stats!
-    ns.ResetAll(ns)
     c, _ = ns.GetCharData(ns)
-    assert c.statHitBaseline == 9999 and c.statHealBaseline == 5555, (c.statHitBaseline, c.statHealBaseline)
-    assert ns.SyncRecordsFromStatistics(ns, False) is False
-    assert c.record == 0 and c.recordHeal == 0
 
-    # 2. Per-spell records + Spell tooltip hook + Banner + Streak + Crit % + Deferred Announce + Auto-Screenshot
+    # Streak and crit rate
     lua.execute("""
-      ScoopifyDB.announceChannel = "PARTY"
-      ScoopifyDB.autoScreenshot = true
-      _G.IN_COMBAT = true
       _G.TEST_TIME = 200.0
       _G.TEST_CLEU_EVENT = { 0, "SPELL_DAMAGE", false, "Player-1234-00000001", "Alpha", 0x511, 0, "Creature-1", "Ragnaros", 0, 0, 11366, "Pyroblast", 4, 4200, 0, 4, 0, 0, 0, true }
       FireEvent("COMBAT_LOG_EVENT_UNFILTERED")
@@ -1171,23 +1150,20 @@ def test_p0_p1_features_and_bugfixes():
       FireEvent("COMBAT_LOG_EVENT_UNFILTERED")
       RunTimers()
     """)
-    assert c.spellRecords["Pyroblast"].crit == 4200 and c.spellRecords["Pyroblast"].normal == 2100
     assert c.bestStreak == 1 and ns.currentStreak == 0
     assert ns.sessionHits == 2 and ns.sessionCrits == 1
-    assert lua.globals().TEST_SHOTS == 1
-    assert ns.UI.recordBanner is not None and ns.UI.recordBanner._shown
-    # Announcement deferred while in combat, flushed on PLAYER_REGEN_ENABLED
-    assert lua.eval("#_G.TEST_CHATS == 0")
-    lua.execute('_G.IN_COMBAT = false; FireEvent("PLAYER_REGEN_ENABLED")')
-    assert lua.eval("#_G.TEST_CHATS == 1")
+    assert ns.UI.streakBanner is None
+    for n in range(3):
+        lua.execute(f"""
+          _G.TEST_TIME = {203 + n}
+          _G.TEST_CLEU_EVENT = {{ 0, "SPELL_DAMAGE", false, "Player-1234-00000001", "Alpha", 0x511, 0, "Creature-1", "Ragnaros", 0, 0, 11366, "Pyroblast", 4, 4200, 0, 4, 0, 0, 0, true }}
+          FireEvent("COMBAT_LOG_EVENT_UNFILTERED")
+          RunTimers()
+        """)
+    assert ns.UI.streakBanner._shown and "3x" in ns.UI.streakBanner.title._text
+    assert c.bestStreak == 3 and c.scoops == 4
 
-    # Spell tooltip injection
-    lua.execute("TEST_TOOLTIP_LINES = {}")
-    ns.AppendSpellTooltipRecord(lua.globals().GameTooltip, "Pyroblast", 11366)
-    tt_text = "\n".join(lua.globals().TEST_TOOLTIP_LINES.values())
-    assert "4,200" in tt_text and "Ragnaros" in tt_text and "2,100" in tt_text, tt_text
-
-    # 3. DoT / Overheal / Spell Blacklist / Pet Crit filters
+    # DoT / Overheal / Spell Blacklist / Pet Crit filters
     lua.execute("""
       ScoopifyDB.trackDots = false
       _G.TEST_TIME = 210.0
@@ -1198,7 +1174,7 @@ def test_p0_p1_features_and_bugfixes():
       FireEvent("COMBAT_LOG_EVENT_UNFILTERED")
       RunTimers()
     """)
-    assert c.scoops == 1, "DoT & 100% overheal crits must be filtered out"
+    assert c.scoops == 4, "DoT & 100% overheal crits must be filtered out"
 
     # Pet crit tracking when enabled
     lua.execute("""
@@ -1208,17 +1184,7 @@ def test_p0_p1_features_and_bugfixes():
       FireEvent("COMBAT_LOG_EVENT_UNFILTERED")
       RunTimers()
     """)
-    assert c.scoops == 2, c.scoops
-
-    # Target blacklist protects records from gimmick bosses
-    slash("ignoretarget Vaelastrasz")
-    lua.execute("""
-      _G.TEST_TIME = 220.0
-      _G.TEST_CLEU_EVENT = { 0, "SPELL_DAMAGE", false, "Player-1234-00000001", "Alpha", 0x511, 0, "Creature-2", "Vaelastrasz", 0, 0, 11366, "Pyroblast", 4, 99999, 0, 4, 0, 0, 0, true }
-      FireEvent("COMBAT_LOG_EVENT_UNFILTERED")
-      RunTimers()
-    """)
-    assert c.record == 4200, "blacklisted target must not overwrite record"
+    assert c.scoops == 5, c.scoops
 
     # Configurable throttle & context auto-mute (muteInRaid)
     slash("throttle 2.5")
@@ -1250,7 +1216,8 @@ if __name__ == "__main__":
     test_heal_and_damage_split()
     test_ui_options_and_slash()
     test_compact_hud_and_migration()
-    test_secret_amount_records_via_statistics()
+    test_forever_offers_only_what_works()
+    test_no_records_with_combat_log()
     test_smart_group_attribution()
     test_color_scheme_velvet_rose()
     test_p0_p1_features_and_bugfixes()

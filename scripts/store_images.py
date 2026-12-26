@@ -23,7 +23,7 @@ import paint  # noqa: E402
 from scene import Scoopify  # noqa: E402
 
 HUD, TIP = "ScoopifyCounterFrame", "GameTooltip"
-EVERYTHING = {"showRecords": "true", "showCharTotal": "true", "showAccountTotal": "true"}
+TOTALS = {"showCharTotal": "true", "showAccountTotal": "true"}
 
 
 def banner():
@@ -42,26 +42,6 @@ def hud():
     return gallery.picture("Every crit counts", "A small counter for damage and heals. Hover it for the totals and your other characters", 7, (0.08, 0.72, 0.1), [s])
 
 
-def records():
-    saved = EVERYTHING | {"showStreak": "true", "uiWidth": "300"}
-    s, heal = (Scoopify(combat_log=True, **saved).evening() for _ in range(2))
-    heal.cast(19750, 583, True, "Thera")
-    s.cast(19750, 583, True, "Thera")
-    s.cast(20473, 641, True, "Scarlet Sorcerer")
-    s.place("ScoopifyRecordBanner", 90, 170, 1.9)
-    s.place(HUD, 90, 560, 1.9)
-    heal.place("ScoopifyRecordBanner", 90, 330, 1.9)
-    heal.run(f"{HUD}:Hide()")
-    s.run("NS.UI.flashOverlay:Hide()")
-    s.spell_tooltip(20473, [
-        'AddDoubleLine("225 Mana", "20 yd range", 1, 1, 1, 1, 1, 1)',
-        'AddDoubleLine("Instant", "30 sec cooldown", 1, 1, 1, 1, 1, 1)',
-        'AddLine("Blasts the target with Holy energy, causing Holy damage to an enemy, or healing to an ally.", 1, 0.82, 0, true)',
-    ])
-    s.place(TIP, 790, 230, 1.75)
-    return gallery.picture("On Classic: records per spell", "Where addons may read the combat log, a new record gets a banner and a line in the tooltip of the spell", 29, (0.93, 0.32, 0.1), [s, heal])
-
-
 def settings(section, x=None, scale=1.12, height=570):
     s = Scoopify()
     s.run(f"{HUD}:Hide()")
@@ -70,10 +50,10 @@ def settings(section, x=None, scale=1.12, height=570):
 
 
 def sounds():
-    s = settings("SEC_SOUNDS", x=130)
+    s = settings("SEC_SOUNDS", x=130, height=506)
     s.run("""
         for _, f in ipairs(ScoopifyConfigScrollFrame.scrollChild.children) do
-            if f:IsShown() and f.fonts and f:GetText() == NS.L.SND_WOW_EPICLOOT then f:Click() end
+            if f:IsShown() and f.fonts and f:GetText() == NS.L.SND_WOW_COIN then f:Click() end
         end
         assert(ScoopifySoundPopupMenu:IsShown(), "the sound list did not open")
         ScoopifySoundPopupMenu.rows[7].scripts.OnEnter(ScoopifySoundPopupMenu.rows[7])
@@ -83,13 +63,13 @@ def sounds():
 
 
 def filters():
-    return gallery.picture("Only the crits you want to hear", "Cooldown, chance, silence in raids or dungeons. On Classic also by amount, spell, target, ticks and pets", 23, (0.08, 0.62, 0.09), [settings("SEC_FILTERS", scale=1.42, height=440)])
+    return gallery.picture("Only the crits you want to hear", "Set a cooldown or a chance for the sound, mute it in raids or dungeons, choose what counts in a group", 23, (0.08, 0.62, 0.09), [settings("OPT_GROUP_FILTER", scale=1.9, height=180)])
 
 
 def themes():
     clients = []
     for n, scheme in enumerate(("classic", "velvet_rose", "vivid_rose")):
-        s = Scoopify(scheme, **EVERYTHING | {"showRecords": "false"}).fight()
+        s = Scoopify(scheme, **TOTALS).fight()
         s.run(f"{HUD}.scripts.OnEnter({HUD})")
         width, height = s.size(TIP)
         middle = gallery.UNITS[0] * (2 * n + 1) / 6
@@ -101,4 +81,4 @@ def themes():
 
 
 if __name__ == "__main__":
-    gallery.main({"banner": banner, "1-counter": hud, "2-sounds": sounds, "3-filters": filters, "4-themes": themes, "5-classic": records})
+    gallery.main({"banner": banner, "1-counter": hud, "2-sounds": sounds, "3-filters": filters, "4-themes": themes})

@@ -23,7 +23,7 @@
 
 ## Less noise
 
-Set a cooldown or a chance, and mute the sound in raids, in dungeons or outside of combat. In a group, only crits that match your class and your casts count.
+Set a cooldown or a chance for the sound, and mute it in raids, in dungeons or outside of combat. In a group, only crits on your target that fit your class and your casts count, as far as the game tells. You can change that to all crits on your target.
 
 ![The filters](https://raw.githubusercontent.com/kejith/Scoopify/main/docs/store/3-filters.jpg)
 
@@ -31,16 +31,9 @@ Set a cooldown or a chance, and mute the sound in raids, in dungeons or outside 
 
 ![The three color schemes](https://raw.githubusercontent.com/kejith/Scoopify/main/docs/store/4-themes.jpg)
 
-## More on Classic
+## What it counts
 
-Forever and Retail do not let addons read the combat log. There Scoopify counts by the combat events of your target. On Forever it cannot learn how hard you hit, so there are no records. On the Classic clients it reads the combat log and can do more:
-
-- Your best damage and heal crit, and the best crit and normal hit of every spell, also in the tooltip of the spell
-- A banner for every new record, with an optional sound, a screenshot and a message to say, party, raid or guild after the fight
-- Your crit rate and streaks
-- Filters by minimum amount, spell and target, and for ticks, auto-attacks, pets and overheal
-
-![Record banners and the record in a spell tooltip](https://raw.githubusercontent.com/kejith/Scoopify/main/docs/store/5-classic.jpg)
+Scoopify counts how often you crit, not how hard: WoW: Forever does not tell addons the amount of a hit. Damage crits count on your current target.
 
 ## Good to know
 

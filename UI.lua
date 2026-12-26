@@ -34,16 +34,12 @@ local COLOR_SCHEMES = {
         valueHex = "|cffffffff",
         mutedColor = { 0.5, 0.5, 0.5 },
         accHex = "|cffffd100",
-        flashRecord = { 1, 0.82, 0.1, 0.28 },
         flashHeal = { 0.2, 0.9, 0.45, 0.22 },
         flashDamage = nil,
         ttHeader = nil,
         ttCurrent = { 0.3, 1, 0.5 },
         ttCharTotal = { 1, 0.82, 0 },
-        ttDmgRec = { 1, 0.78, 0.45 },
-        ttHealRec = { 0.35, 0.95, 0.55 },
         ttAccount = { 0.2, 0.85, 1 },
-        ttAccRec = { 1, 0.82, 0 },
         ttSection = { 1, 0.82, 0 },
         ttBtn = { 1, 0.82, 0 },
     },
@@ -67,16 +63,12 @@ local COLOR_SCHEMES = {
         valueHex = "|cffFFF5F8",
         mutedColor = { 0.788, 0.600, 0.678 },
         accHex = "|cffF7C6D9",
-        flashRecord = { 0.980, 0.831, 0.722, 0.34 },
         flashHeal = { 0.620, 0.902, 0.784, 0.24 },
         flashDamage = { 0.949, 0.475, 0.659, 0.26 },
         ttHeader = { 0.957, 0.604, 0.757 },
         ttCurrent = { 0.969, 0.722, 0.816 },
         ttCharTotal = { 0.961, 0.761, 0.820 },
-        ttDmgRec = { 0.957, 0.486, 0.659 },
-        ttHealRec = { 0.620, 0.902, 0.784 },
         ttAccount = { 0.961, 0.816, 0.722 },
-        ttAccRec = { 0.969, 0.776, 0.851 },
         ttSection = { 0.949, 0.655, 0.765 },
         ttBtn = { 0.969, 0.776, 0.851 },
     },
@@ -100,16 +92,12 @@ local COLOR_SCHEMES = {
         valueHex = "|cffffffff",
         mutedColor = { 0.949, 0.659, 0.808 },
         accHex = "|cffFFE2B8",
-        flashRecord = { 1.0, 0.824, 0.588, 0.38 },
         flashHeal = { 0.392, 0.961, 0.765, 0.30 },
         flashDamage = { 1.0, 0.302, 0.651, 0.34 },
         ttHeader = { 1.0, 0.467, 0.741 },
         ttCurrent = { 1.0, 0.682, 0.847 },
         ttCharTotal = { 1.0, 0.886, 0.722 },
-        ttDmgRec = { 1.0, 0.467, 0.741 },
-        ttHealRec = { 0.447, 0.961, 0.784 },
         ttAccount = { 1.0, 0.886, 0.722 },
-        ttAccRec = { 1.0, 0.886, 0.722 },
         ttSection = { 1.0, 0.541, 0.780 },
         ttBtn = { 1.0, 0.839, 0.925 },
     },
@@ -401,15 +389,6 @@ streakText:SetJustifyH("LEFT")
 if streakText.SetWordWrap then streakText:SetWordWrap(false) end
 streakText:Hide()
 
--- Optional Row 2: Crit Records (off by default, shown in tooltip)
-local recordsLeft = frame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-recordsLeft:SetJustifyH("LEFT")
-recordsLeft:Hide()
-
-local recordsRight = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-recordsRight:SetJustifyH("RIGHT")
-recordsRight:Hide()
-
 -- Optional Footer strip: Char / Account totals (off by default, shown in tooltip)
 local footerLine = frame:CreateTexture(nil, "ARTWORK")
 footerLine:SetHeight(1)
@@ -569,9 +548,6 @@ function UI:ApplyColorScheme()
     if titleText.SetTextColor then
         titleText:SetTextColor(scheme.titleColor[1], scheme.titleColor[2], scheme.titleColor[3])
     end
-    if recordsLeft.SetTextColor then
-        recordsLeft:SetTextColor(scheme.mutedColor[1], scheme.mutedColor[2], scheme.mutedColor[3])
-    end
     if footerLeft.SetTextColor then
         footerLeft:SetTextColor(scheme.mutedColor[1], scheme.mutedColor[2], scheme.mutedColor[3])
     end
@@ -629,7 +605,6 @@ function UI:Layout()
     local showCurrent = ScoopifyDB.showCurrent ~= false
     local showDmg = (ScoopifyDB.showDamage ~= false) and (ScoopifyDB.trackDamage ~= false)
     local showHeal = (ScoopifyDB.showHeal ~= false) and (ScoopifyDB.trackHeal ~= false)
-    local showRecords = ScoopifyDB.showRecords == true
     local showChar = ScoopifyDB.showCharTotal == true
     local showAcc = ScoopifyDB.showAccountTotal == true
     local showFooter = showChar or showAcc
@@ -670,7 +645,7 @@ function UI:Layout()
         healText:Hide()
     end
 
-    if ScoopifyDB.showStreak == true then
+    if ScoopifyDB.showStreak == true and ns:IsCLEUActive() then
         streakText:SetText(scheme.totalHex .. L.HUD_STREAK_LABEL .. ":|r " .. scheme.valueHex .. tostring(ns.currentStreak or 0) .. "x|r")
         streakText:SetAlpha(statAlpha)
         streakText:Show()
@@ -713,31 +688,7 @@ function UI:Layout()
     local y = COMPACT_HEIGHT
     local narrow = w < 190
 
-    -- 2) Optional Records row (off by default; always available in tooltip)
-    if showRecords then
-        recordsLeft:ClearAllPoints()
-        recordsLeft:SetPoint("TOPLEFT", frame, "TOPLEFT", PAD, -y)
-        recordsLeft:SetText(L.HUD_RECORDS_LABEL .. ":")
-        recordsLeft:Show()
-
-        recordsRight:ClearAllPoints()
-        recordsRight:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -PAD, -y)
-        local parts = {}
-        if ScoopifyDB.trackDamage ~= false then
-            parts[#parts + 1] = scheme.dmgHex .. ns:FormatNumber(charData.record) .. "|r"
-        end
-        if ScoopifyDB.trackHeal ~= false then
-            parts[#parts + 1] = scheme.healHex .. ns:FormatNumber(charData.recordHeal) .. "|r"
-        end
-        recordsRight:SetText(table.concat(parts, " / "))
-        recordsRight:Show()
-        y = y + 16
-    else
-        recordsLeft:Hide()
-        recordsRight:Hide()
-    end
-
-    -- 3) Optional Footer strip (off by default; always available in tooltip)
+    -- 2) Optional Footer strip (off by default; always available in tooltip)
     if showFooter then
         local footerPadRight = PAD + (ScoopifyDB.lockUI and 0 or 8)
         footerLine:ClearAllPoints()
@@ -804,17 +755,14 @@ frame:SetScript("OnHide", function()
     resizeButton:Hide()
 end)
 
-function UI:Flash(isRecord, kind)
+function UI:Flash(kind)
     if not frame:IsShown() then return end
     flashToken = flashToken + 1
     local myToken = flashToken
     local isHeal = (kind == "heal")
     local scheme = GetScheme()
 
-    if isRecord then
-        local c = scheme.flashRecord
-        flashOverlay:SetColorTexture(c[1], c[2], c[3], c[4])
-    elseif isHeal then
+    if isHeal then
         local c = scheme.flashHeal
         flashOverlay:SetColorTexture(c[1], c[2], c[3], c[4])
     elseif scheme.flashDamage then
@@ -827,7 +775,7 @@ function UI:Flash(isRecord, kind)
     flashOverlay:Show()
 
     if C_Timer and C_Timer.After then
-        C_Timer.After(isRecord and 0.65 or 0.25, function()
+        C_Timer.After(0.25, function()
             if myToken ~= flashToken then return end
             flashOverlay:Hide()
         end)
@@ -928,24 +876,12 @@ local function ShowMainTooltip(owner)
     GameTooltip:AddDoubleLine("  " .. L.HUD_DAMAGE_FULL .. " / " .. L.HUD_HEAL_FULL .. ":",
         string.format(L.TT_BREAKDOWN, ns:FormatNumber(charData.damageScoops), ns:FormatNumber(charData.healScoops)),
         0.75, 0.75, 0.75, 0.95, 0.95, 0.95)
-    GameTooltip:AddDoubleLine(L.TT_CHAR_RECORD .. ":", ns:FormatNumber(charData.record), 0.8, 0.8, 0.8, scheme.ttDmgRec[1], scheme.ttDmgRec[2], scheme.ttDmgRec[3])
-    GameTooltip:AddDoubleLine(L.TT_CHAR_HEAL_RECORD .. ":", ns:FormatNumber(charData.recordHeal), 0.8, 0.8, 0.8, scheme.ttHealRec[1], scheme.ttHealRec[2], scheme.ttHealRec[3])
 
     GameTooltip:AddLine(" ")
     GameTooltip:AddDoubleLine(L.TT_ACCOUNT_TOTAL .. ":", ns:FormatNumber(ScoopifyDB.totalScoops), 1, 1, 1, scheme.ttAccount[1], scheme.ttAccount[2], scheme.ttAccount[3])
     GameTooltip:AddDoubleLine("  " .. L.HUD_DAMAGE_FULL .. " / " .. L.HUD_HEAL_FULL .. ":",
         string.format(L.TT_BREAKDOWN, ns:FormatNumber(ScoopifyDB.totalDamageScoops), ns:FormatNumber(ScoopifyDB.totalHealScoops)),
         0.75, 0.75, 0.75, 0.95, 0.95, 0.95)
-    local globalRecStr = ns:FormatNumber(ScoopifyDB.recordPlayer)
-    if ScoopifyDB.recordChar and ScoopifyDB.recordChar ~= "" then
-        globalRecStr = globalRecStr .. " (" .. ScoopifyDB.recordChar .. ")"
-    end
-    GameTooltip:AddDoubleLine(L.TT_ACCOUNT_RECORD .. ":", globalRecStr, 0.8, 0.8, 0.8, scheme.ttAccRec[1], scheme.ttAccRec[2], scheme.ttAccRec[3])
-    local globalHealRecStr = ns:FormatNumber(ScoopifyDB.recordHeal)
-    if ScoopifyDB.recordHealChar and ScoopifyDB.recordHealChar ~= "" then
-        globalHealRecStr = globalHealRecStr .. " (" .. ScoopifyDB.recordHealChar .. ")"
-    end
-    GameTooltip:AddDoubleLine(L.TT_ACCOUNT_HEAL_RECORD .. ":", globalHealRecStr, 0.8, 0.8, 0.8, scheme.ttHealRec[1], scheme.ttHealRec[2], scheme.ttHealRec[3])
 
     local chars = ns:GetSortedCharacters()
     if #chars > 1 then
@@ -965,7 +901,7 @@ local function ShowMainTooltip(owner)
     end
 
     GameTooltip:AddLine(" ")
-    if (ns.currentStreak or 0) > 0 or (charData.bestStreak or 0) > 0 then
+    if ns:IsCLEUActive() and (charData.bestStreak or 0) > 0 then
         GameTooltip:AddDoubleLine(L.TT_STREAK .. ":",
             string.format("%d / %d", ns.currentStreak or 0, charData.bestStreak or 0),
             0.75, 0.75, 0.75, 1, 0.82, 0)
@@ -1010,13 +946,13 @@ frame:SetScript("OnLeave", function()
     HandleHoverLeave()
 end)
 
--- On-Screen Record Splash Banner (CritMatic / Critline style)
-local recordBanner
+-- Banner for a streak of crits
+local streakBanner
 local bannerHideAt = 0
 
-local function EnsureRecordBanner()
-    if recordBanner then return recordBanner end
-    local b = CreateFrame("Frame", "ScoopifyRecordBanner", UIParent, frameTemplate)
+local function EnsureBanner()
+    if streakBanner then return streakBanner end
+    local b = CreateFrame("Frame", "ScoopifyStreakBanner", UIParent, frameTemplate)
     b:SetSize(310, 58)
     b:SetPoint("TOP", UIParent, "TOP", 0, -170)
     b:SetFrameStrata("DIALOG")
@@ -1068,47 +1004,17 @@ local function EnsureRecordBanner()
         end
     end)
     b:Hide()
-    recordBanner = b
-    UI.recordBanner = b
+    streakBanner = b
+    UI.streakBanner = b
     return b
 end
 
-function UI:ShowRecordBanner(kind, spellName, amount, destName, spellID)
-    local b = EnsureRecordBanner()
+function UI:ShowStreakBanner(streak)
+    local b = EnsureBanner()
     if ScoopifyDB and type(ScoopifyDB.bannerPos) == "table" then
         b:ClearAllPoints()
         b:SetPoint(ScoopifyDB.bannerPos[1], UIParent, ScoopifyDB.bannerPos[2], ScoopifyDB.bannerPos[3], ScoopifyDB.bannerPos[4])
     end
-    local iconTex = "Interface\\AddOns\\Scoopify\\Media\\Icon"
-    if spellID and C_Spell and C_Spell.GetSpellTexture then
-        local ok, tex = pcall(C_Spell.GetSpellTexture, spellID)
-        if ok and tex then iconTex = tex end
-    elseif spellID and GetSpellTexture then
-        local ok, tex = pcall(GetSpellTexture, spellID)
-        if ok and tex then iconTex = tex end
-    end
-    b.icon:SetTexture(iconTex)
-    local isHeal = (kind == "heal")
-    b.title:SetText(isHeal and L.BANNER_NEW_HEAL_RECORD or L.BANNER_NEW_DMG_RECORD)
-    if isHeal then
-        b.title:SetTextColor(0.30, 0.95, 0.55)
-        SetBackdropTint(b, { 0.04, 0.12, 0.08, 0.94 }, { 0.30, 0.95, 0.55, 0.95 })
-    else
-        b.title:SetTextColor(1.0, 0.82, 0.15)
-        SetBackdropTint(b, { 0.10, 0.08, 0.03, 0.94 }, { 1.0, 0.82, 0.15, 0.95 })
-    end
-    local line = (spellName and spellName ~= "" and (spellName .. " — ") or "") .. ns:FormatNumber(amount or 0)
-    if type(destName) == "string" and destName ~= "" then
-        line = line .. " (" .. destName .. ")"
-    end
-    b.detail:SetText(line)
-    b:SetAlpha(1)
-    bannerHideAt = (GetTime and GetTime() or 0) + 3.0
-    b:Show()
-end
-
-function UI:ShowStreakBanner(streak)
-    local b = EnsureRecordBanner()
     b.icon:SetTexture("Interface\\AddOns\\Scoopify\\Media\\Icon")
     b.title:SetText(string.format(L.BANNER_STREAK, streak or 0))
     b.title:SetTextColor(1.0, 0.72, 0.20)

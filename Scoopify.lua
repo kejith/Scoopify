@@ -1,7 +1,8 @@
 local addonName, ns = ...
 local L = ns.L
 
-ns.VERSION = "1.6.0"
+local getMetadata = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+ns.VERSION = getMetadata and getMetadata(addonName, "Version") or "?"
 ns.sessionScoops = 0
 ns.sessionHits = 0
 ns.sessionCrits = 0
@@ -12,10 +13,6 @@ local BATCH_INTERVAL = 0.3
 local DAMAGE_SPELL_WINDOW = 1.6
 local HEAL_CAST_WINDOW = 1.5
 local CHANNEL_GRACE_WINDOW = 0.35
-local STAT_COMBAT_CATEGORY = 141
-local STAT_LARGEST_HIT = 193
-local STAT_LARGEST_HEAL = 189
-local STAT_CRIT_WINDOW = 5.0
 
 local SCHOOL_PHYSICAL = 1
 local SCHOOL_HOLY = 2
@@ -60,14 +57,9 @@ local DEFAULTS = {
     minHeal = 0,
     spellFilterMode = "off", -- "off", "blacklist", "whitelist"
     spellFilterList = {},
-    targetBlacklist = {},
     ignoreOverheal = false,
-    ignoreTrivialTargets = false,
-    showSpellTooltips = true,
-    showRecordBanner = true,
+    showStreakBanner = true,
     showStreak = false,
-    announceChannel = "none", -- "none", "SAY", "EMOTE", "PARTY", "RAID", "GUILD"
-    autoScreenshot = false,
     combatOnly = false,
     muteInRaid = false,
     muteInDungeon = false,
@@ -78,7 +70,6 @@ local DEFAULTS = {
     showCurrent = true,
     showDamage = true,
     showHeal = true,
-    showRecords = false,
     showCharTotal = false,
     showAccountTotal = false,
     color = "|cff00CCFF",
@@ -92,15 +83,10 @@ local DEFAULTS = {
     soundMode = "single", -- "single", "random", "per_char"
     soundId = "scoops_classic",
     healSoundId = "none",
-    recordSoundId = "none",
     groupFilter = "smart", -- "smart", "aggro", "always"
     totalScoops = 0,
     totalDamageScoops = 0,
     totalHealScoops = 0,
-    recordPlayer = 0,
-    recordChar = "",
-    recordHeal = 0,
-    recordHealChar = "",
     soundPool = {
         scoops_classic = true,
         wow_coin = true,
@@ -112,8 +98,6 @@ local DEFAULTS = {
 
 local lastSoundTime = 0
 local lastPlayerSpellCastTime = -999
-local lastDamageCritTime = -999
-local lastHealCritTime = -999
 local lastAutoAttackCritTime = -999
 local lastAutoRepeatCritTime = -999
 local isAutoAttacking = false
@@ -124,7 +108,6 @@ local pendingDamageCasts = {}
 local pendingHealCasts = {}
 local castTargetsByGUID = {}
 local spellInfoCache = {}
-local statIndexCache = {}
 local debugMode = false
 local batchTimer = nil
 local playerGUID = nil
@@ -133,12 +116,8 @@ local cleuRegistered = false
 local critBatch = {
     damageCount = 0,
     damageSum = 0,
-    damageCharRecord = false,
-    damageGlobalRecord = false,
     healCount = 0,
     healSum = 0,
-    healCharRecord = false,
-    healGlobalRecord = false,
 }
 
 local function CopyValue(value)
@@ -201,22 +180,16 @@ function ns:GetChatColor(kind)
     if scheme == "velvet_rose" then
         if kind == "heal" then
             return "|cff9EE6C8"
-        elseif kind == "record" then
-            return "|cffF5C2D1"
         end
         return "|cffF49AC1"
     elseif scheme == "vivid_rose" then
         if kind == "heal" then
             return "|cff72f5c8"
-        elseif kind == "record" then
-            return "|cffFFE2B8"
         end
         return "|cffFF6BB8"
     end
     if kind == "heal" then
         return "|cff4ce68a"
-    elseif kind == "record" then
-        return "|cffFFD100"
     end
     return (ScoopifyDB and ScoopifyDB.color) or DEFAULTS.color
 end
@@ -240,59 +213,6 @@ local function ReadNumber(value)
     return tonumber(value)
 end
 
-local function ParseStatisticNumber(raw)
-    raw = ReadValue(raw)
-    if type(raw) == "number" then
-        return math.floor(raw + 0.5)
-    end
-    if type(raw) ~= "string" then return nil end
-    -- Combat hit/heal statistics are always whole numbers; strip locale thousand separators first
-    -- so German strings like "1.250" are parsed as 1250 rather than the float 1.25.
-    local cleaned = raw:gsub("[%.,%s\194\160]", "")
-    return tonumber(cleaned)
-end
-
-local function ReadBlizzardStatistic(statID)
-    if type(GetStatistic) ~= "function" then return nil end
-    local ok, raw = pcall(GetStatistic, statID)
-    if ok then
-        local val = ParseStatisticNumber(raw)
-        if val and val > 0 then
-            return val
-        end
-    end
-    -- Fallback: 2-arg form GetStatistic(categoryID, index) used by Blizzard_Statistics (WoW Forever)
-    local cachedIdx = statIndexCache[statID]
-    if cachedIdx then
-        local okRow, rowQty, skip, rowID = pcall(GetStatistic, STAT_COMBAT_CATEGORY, cachedIdx)
-        if okRow and not skip and rowID == statID then
-            local val = ParseStatisticNumber(rowQty)
-            if val and val > 0 then
-                return val
-            end
-            return nil
-        end
-        statIndexCache[statID] = nil
-    end
-    if type(GetCategoryNumAchievements) == "function" then
-        local okCount, numStats = pcall(GetCategoryNumAchievements, STAT_COMBAT_CATEGORY)
-        if okCount and type(numStats) == "number" and numStats > 0 then
-            for i = 1, numStats do
-                local okRow, rowQty, skip, rowID = pcall(GetStatistic, STAT_COMBAT_CATEGORY, i)
-                if okRow and not skip and rowID == statID then
-                    statIndexCache[statID] = i
-                    local val = ParseStatisticNumber(rowQty)
-                    if val and val > 0 then
-                        return val
-                    end
-                    break
-                end
-            end
-        end
-    end
-    return nil
-end
-
 local function GetCLEUInfoFunc()
     if C_CombatLog and type(C_CombatLog.GetCurrentEventInfo) == "function" then
         return C_CombatLog.GetCurrentEventInfo
@@ -303,6 +223,8 @@ local function GetCLEUInfoFunc()
     return nil
 end
 
+-- Forever keeps the combat log from addons: there only crits arrive (UNIT_COMBAT), without amount, spell or normal hits.
+-- Everything that needs those (filters, streak, crit rate) is hidden while this is false.
 function ns:IsCLEUActive()
     if not cleuRegistered then return false end
     if not GetCLEUInfoFunc() then return false end
@@ -327,6 +249,10 @@ function ns:EnsureDB()
     local prevSchema = tonumber(ScoopifyDB.schemaVersion) or 0
     local hadSplit = ScoopifyDB.totalDamageScoops ~= nil
 
+    -- Up to 1.7.0 one option covered the banners for records and streaks.
+    if ScoopifyDB.showStreakBanner == nil and ScoopifyDB.showRecordBanner == false then
+        ScoopifyDB.showStreakBanner = false
+    end
     for key, value in pairs(DEFAULTS) do
         if ScoopifyDB[key] == nil then
             ScoopifyDB[key] = CopyValue(value)
@@ -352,19 +278,15 @@ function ns:EnsureDB()
     end
     ScoopifyDB.totalDamageScoops = tonumber(ScoopifyDB.totalDamageScoops) or 0
     ScoopifyDB.totalHealScoops = tonumber(ScoopifyDB.totalHealScoops) or 0
-    ScoopifyDB.recordPlayer = tonumber(ScoopifyDB.recordPlayer) or 0
-    ScoopifyDB.recordHeal = tonumber(ScoopifyDB.recordHeal) or 0
     if prevSchema < 3 then
         ScoopifyDB.autoHideMenu = true
         ScoopifyDB.showCharTotal = false
         ScoopifyDB.showAccountTotal = false
-        ScoopifyDB.showRecords = false
     end
     if prevSchema < 4 then
         ScoopifyDB.groupFilter = "smart"
     end
     if type(ScoopifyDB.spellFilterList) ~= "table" then ScoopifyDB.spellFilterList = {} end
-    if type(ScoopifyDB.targetBlacklist) ~= "table" then ScoopifyDB.targetBlacklist = {} end
     ScoopifyDB.soundThrottle = math.max(0, math.min(10, tonumber(ScoopifyDB.soundThrottle) or DEFAULT_SOUND_THROTTLE))
     ScoopifyDB.soundChance = math.max(1, math.min(100, math.floor(tonumber(ScoopifyDB.soundChance) or 100)))
     ScoopifyDB.minDamage = math.max(0, math.floor(tonumber(ScoopifyDB.minDamage) or 0))
@@ -412,8 +334,6 @@ function ns:GetCharData()
             scoops = 0,
             damageScoops = 0,
             healScoops = 0,
-            record = 0,
-            recordHeal = 0,
             soundId = nil,
             lastSeen = 0,
         }
@@ -441,10 +361,7 @@ function ns:GetCharData()
     end
     entry.damageScoops = tonumber(entry.damageScoops) or 0
     entry.healScoops = tonumber(entry.healScoops) or 0
-    entry.record = tonumber(entry.record) or 0
-    entry.recordHeal = tonumber(entry.recordHeal) or 0
     entry.bestStreak = tonumber(entry.bestStreak) or 0
-    if type(entry.spellRecords) ~= "table" then entry.spellRecords = {} end
     if time then
         entry.lastSeen = time()
     end
@@ -467,8 +384,6 @@ function ns:GetSortedCharacters()
                 scoops = total,
                 damageScoops = dmg,
                 healScoops = heal,
-                record = tonumber(data.record) or 0,
-                recordHeal = tonumber(data.recordHeal) or 0,
             }
         end
     end
@@ -514,12 +429,7 @@ function ns:ResetCharacter()
     charData.scoops = 0
     charData.damageScoops = 0
     charData.healScoops = 0
-    charData.record = 0
-    charData.recordHeal = 0
     charData.bestStreak = 0
-    charData.spellRecords = {}
-    charData.statHitBaseline = ReadBlizzardStatistic(STAT_LARGEST_HIT) or 0
-    charData.statHealBaseline = ReadBlizzardStatistic(STAT_LARGEST_HEAL) or 0
     self.sessionScoops = 0
     self.sessionHits = 0
     self.sessionCrits = 0
@@ -530,21 +440,14 @@ end
 
 function ns:ResetAll()
     self:EnsureDB()
-    local currentKey = self:GetCharKey()
-    local currentHitStat = ReadBlizzardStatistic(STAT_LARGEST_HIT) or 0
-    local currentHealStat = ReadBlizzardStatistic(STAT_LARGEST_HEAL) or 0
     ScoopifyDB.totalScoops = 0
     ScoopifyDB.totalDamageScoops = 0
     ScoopifyDB.totalHealScoops = 0
-    ScoopifyDB.recordPlayer = 0
-    ScoopifyDB.recordChar = ""
-    ScoopifyDB.recordHeal = 0
-    ScoopifyDB.recordHealChar = ""
     self.sessionScoops = 0
     self.sessionHits = 0
     self.sessionCrits = 0
     self.currentStreak = 0
-    for key, charData in pairs(ScoopifyDB.characters) do
+    for _, charData in pairs(ScoopifyDB.characters) do
         if type(charData) == "table" then
             charData.currentScoops = 0
             charData.currentDamageScoops = 0
@@ -552,125 +455,19 @@ function ns:ResetAll()
             charData.scoops = 0
             charData.damageScoops = 0
             charData.healScoops = 0
-            charData.record = 0
-            charData.recordHeal = 0
             charData.bestStreak = 0
-            charData.spellRecords = {}
-            if key == currentKey then
-                charData.statHitBaseline = currentHitStat
-                charData.statHealBaseline = currentHealStat
-            end
         end
     end
     self:Print(L.RESET_ALL_DONE)
     self:NotifyVisuals()
 end
 
-function ns:SyncRecordsFromStatistics(allowAnnounce)
-    if not ScoopifyDB then return false end
-    local charData = self:GetCharData()
-    local now = GetTime and GetTime() or 0
-    local changed = false
-    local dmgCharRec, dmgGlobalRec, dmgVal = false, false, nil
-    local healCharRec, healGlobalRec, healVal = false, false, nil
-
-    if ScoopifyDB.trackDamage ~= false then
-        local statHit = ReadBlizzardStatistic(STAT_LARGEST_HIT)
-        local baseline = tonumber(charData.statHitBaseline) or 0
-        if statHit and statHit > baseline and statHit > (charData.record or 0) then
-            charData.record = statHit
-            dmgCharRec = true
-            dmgVal = statHit
-            changed = true
-            if statHit > (ScoopifyDB.recordPlayer or 0) then
-                ScoopifyDB.recordPlayer = statHit
-                ScoopifyDB.recordChar = charData.name
-                dmgGlobalRec = true
-            end
-        end
-    end
-
-    if ScoopifyDB.trackHeal ~= false then
-        local statHeal = ReadBlizzardStatistic(STAT_LARGEST_HEAL)
-        local baseline = tonumber(charData.statHealBaseline) or 0
-        if statHeal and statHeal > baseline and statHeal > (charData.recordHeal or 0) then
-            charData.recordHeal = statHeal
-            healCharRec = true
-            healVal = statHeal
-            changed = true
-            if statHeal > (ScoopifyDB.recordHeal or 0) then
-                ScoopifyDB.recordHeal = statHeal
-                ScoopifyDB.recordHealChar = charData.name
-                healGlobalRec = true
-            end
-        end
-    end
-
-    if not changed then
-        return false
-    end
-
-    if allowAnnounce and ScoopifyDB.active then
-        local announceDmg = dmgCharRec and ((now - lastDamageCritTime) <= STAT_CRIT_WINDOW)
-        local announceHeal = healCharRec and ((now - lastHealCritTime) <= STAT_CRIT_WINDOW)
-
-        if announceDmg then
-            if batchTimer and critBatch.damageCount > 0 then
-                if critBatch.damageSum == 0 then
-                    critBatch.damageSum = dmgVal
-                end
-                critBatch.damageCharRecord = true
-                if dmgGlobalRec then critBatch.damageGlobalRecord = true end
-            else
-                if ScoopifyDB.chat then
-                    local label = (dmgGlobalRec and L.NEW_GLOBAL_RECORD or L.NEW_RECORD):match("^%s*(.-)%s*$")
-                    local color = self:GetChatColor("damage")
-                    local recColor = self:GetChatColor("record")
-                    print(color .. "[Scoopify]|r " .. recColor .. label .. "|r " .. self:FormatNumber(dmgVal))
-                end
-                if self.UI and self.UI.Flash then
-                    self.UI:Flash(true, "damage")
-                end
-                if ScoopifyDB.recordSoundId and ScoopifyDB.recordSoundId ~= "none" then
-                    self.Sounds:PlayForCrit(true, false, "damage")
-                end
-            end
-        end
-
-        if announceHeal then
-            if batchTimer and critBatch.healCount > 0 then
-                if critBatch.healSum == 0 then
-                    critBatch.healSum = healVal
-                end
-                critBatch.healCharRecord = true
-                if healGlobalRec then critBatch.healGlobalRecord = true end
-            else
-                if ScoopifyDB.chat then
-                    local label = (healGlobalRec and L.NEW_GLOBAL_HEAL_RECORD or L.NEW_HEAL_RECORD):match("^%s*(.-)%s*$")
-                    local healColor = self:GetChatColor("heal")
-                    local recColor = self:GetChatColor("record")
-                    print(healColor .. "[Scoopify]|r " .. recColor .. label .. "|r " .. self:FormatNumber(healVal))
-                end
-                if self.UI and self.UI.Flash then
-                    self.UI:Flash(true, "heal")
-                end
-                if ScoopifyDB.recordSoundId and ScoopifyDB.recordSoundId ~= "none" then
-                    self.Sounds:PlayForCrit(true, false, "heal")
-                end
-            end
-        end
-    end
-
-    self:NotifyVisuals()
-    return true
-end
-
 function ns:TestCrit(kind)
     self:EnsureDB()
     kind = kind or "damage"
-    local _, entry = self.Sounds:PlayForCrit(false, true, kind)
+    local _, entry = self.Sounds:PlayForCrit(true, kind)
     if self.UI and self.UI.Flash then
-        self.UI:Flash(false, kind)
+        self.UI:Flash(kind)
     end
     local soundLabel = entry and entry.name or "?"
     self:Print(L.BTN_TEST_CRIT .. " — " .. soundLabel)
@@ -678,8 +475,6 @@ end
 
 function ns:PrintStats()
     local charData = self:GetCharData()
-    local dmgHolder = (ScoopifyDB.recordChar and ScoopifyDB.recordChar ~= "") and (" (" .. ScoopifyDB.recordChar .. ")") or ""
-    local healHolder = (ScoopifyDB.recordHealChar and ScoopifyDB.recordHealChar ~= "") and (" (" .. ScoopifyDB.recordHealChar .. ")") or ""
     self:Print(L.STATS_HEADER)
     print(string.format(
         L.STATS_CURRENT,
@@ -693,26 +488,19 @@ function ns:PrintStats()
         charData.name,
         self:FormatNumber(charData.scoops),
         self:FormatNumber(charData.damageScoops),
-        self:FormatNumber(charData.record),
-        self:FormatNumber(charData.healScoops),
-        self:FormatNumber(charData.recordHeal)
+        self:FormatNumber(charData.healScoops)
     ))
     print(string.format(
         L.STATS_TOTAL,
         self:FormatNumber(ScoopifyDB.totalScoops),
         self:FormatNumber(ScoopifyDB.totalDamageScoops),
-        self:FormatNumber(ScoopifyDB.recordPlayer),
-        dmgHolder,
-        self:FormatNumber(ScoopifyDB.totalHealScoops),
-        self:FormatNumber(ScoopifyDB.recordHeal),
-        healHolder
+        self:FormatNumber(ScoopifyDB.totalHealScoops)
     ))
 end
 
-local function PrintBatchLine(kind, count, sum, isCharRec, isGlobalRec, charData)
+local function PrintBatchLine(kind, count, sum, charData)
     if count <= 0 or not ScoopifyDB.chat then return end
     local color = ns:GetChatColor(kind)
-    local recColor = ns:GetChatColor("record")
     local baseText
     if kind == "heal" then
         baseText = count == 1 and L.CRIT_HEAL_SINGLE or string.format(L.CRIT_HEAL_MULTI, count)
@@ -726,14 +514,6 @@ local function PrintBatchLine(kind, count, sum, isCharRec, isGlobalRec, charData
             and string.format(L.CRIT_AMOUNT, formattedSum)
             or string.format(L.CRIT_AMOUNT_TOTAL, formattedSum)
     end
-    local recordText = ""
-    if isGlobalRec then
-        local label = (kind == "heal") and L.NEW_GLOBAL_HEAL_RECORD or L.NEW_GLOBAL_RECORD
-        recordText = recColor .. label .. "|r" .. color
-    elseif isCharRec then
-        local label = (kind == "heal") and L.NEW_HEAL_RECORD or L.NEW_RECORD
-        recordText = recColor .. label .. "|r" .. color
-    end
     local curVal = (kind == "heal") and charData.currentHealScoops or charData.currentDamageScoops
     local charVal = (kind == "heal") and charData.healScoops or charData.damageScoops
     local totalVal = (kind == "heal") and ScoopifyDB.totalHealScoops or ScoopifyDB.totalDamageScoops
@@ -743,35 +523,24 @@ local function PrintBatchLine(kind, count, sum, isCharRec, isGlobalRec, charData
         ns:FormatNumber(charVal),
         ns:FormatNumber(totalVal)
     )
-    print(color .. baseText .. sumText .. recordText .. counterText .. "|r")
+    print(color .. baseText .. sumText .. counterText .. "|r")
 end
 
 local function FlushMessages()
     local dmgCount = critBatch.damageCount
     local healCount = critBatch.healCount
-    if (dmgCount > 0 and critBatch.damageSum == 0) or (healCount > 0 and critBatch.healSum == 0) then
-        ns:SyncRecordsFromStatistics(true)
-    end
     batchTimer = nil
     local totalCount = dmgCount + healCount
     if totalCount <= 0 then return end
 
     local charData = ns:GetCharData()
     local dmgSum = critBatch.damageSum
-    local dmgCharRec = critBatch.damageCharRecord
-    local dmgGlobalRec = critBatch.damageGlobalRecord
     local healSum = critBatch.healSum
-    local healCharRec = critBatch.healCharRecord
-    local healGlobalRec = critBatch.healGlobalRecord
 
     critBatch.damageCount = 0
     critBatch.damageSum = 0
-    critBatch.damageCharRecord = false
-    critBatch.damageGlobalRecord = false
     critBatch.healCount = 0
     critBatch.healSum = 0
-    critBatch.healCharRecord = false
-    critBatch.healGlobalRecord = false
 
     ScoopifyDB.totalScoops = (ScoopifyDB.totalScoops or 0) + totalCount
     ScoopifyDB.totalDamageScoops = (ScoopifyDB.totalDamageScoops or 0) + dmgCount
@@ -787,25 +556,21 @@ local function FlushMessages()
 
     ns.sessionScoops = (ns.sessionScoops or 0) + totalCount
 
-    local anyRecord = dmgCharRec or dmgGlobalRec or healCharRec or healGlobalRec
     local flashKind = (healCount > 0 and dmgCount == 0) and "heal" or "damage"
 
     if ns.UI and ns.UI.Update then
         ns.UI:Update()
     end
     if ns.UI and ns.UI.Flash then
-        ns.UI:Flash(anyRecord, flashKind)
+        ns.UI:Flash(flashKind)
     end
     if ns.Options and ns.Options.RefreshSummary then
         ns.Options:RefreshSummary()
     end
 
-    PrintBatchLine("damage", dmgCount, dmgSum, dmgCharRec, dmgGlobalRec, charData)
-    PrintBatchLine("heal", healCount, healSum, healCharRec, healGlobalRec, charData)
+    PrintBatchLine("damage", dmgCount, dmgSum, charData)
+    PrintBatchLine("heal", healCount, healSum, charData)
 end
-
-local pendingAnnouncements = {}
-local tooltipHookInstalled = false
 
 local function HasFlag(flags, mask)
     if type(flags) ~= "number" or type(mask) ~= "number" then return false end
@@ -850,213 +615,47 @@ local function IsSpellAllowed(spellID, spellName)
     return true
 end
 
-local function IsTargetBlacklistedForRecord(destName)
-    if not ScoopifyDB then return false end
-    if type(destName) == "string" and destName ~= "" and type(ScoopifyDB.targetBlacklist) == "table" then
-        if ScoopifyDB.targetBlacklist[destName] or ScoopifyDB.targetBlacklist[destName:lower()] then
-            return true
-        end
-    end
-    if ScoopifyDB.ignoreTrivialTargets and UnitIsTrivial then
-        local ok, triv = pcall(UnitIsTrivial, "target")
-        if ok and not IsSecret(triv) and triv then
-            return true
-        end
-    end
-    return false
-end
-
-local function FlushPendingAnnouncements()
-    if #pendingAnnouncements == 0 then return end
-    local ch = ScoopifyDB and ScoopifyDB.announceChannel or "none"
-    local queue = pendingAnnouncements
-    pendingAnnouncements = {}
-    if ch == "none" or type(SendChatMessage) ~= "function" then return end
-    -- Guard group channels when solo
-    if (ch == "PARTY" and IsInGroup and not IsInGroup()) or (ch == "RAID" and IsInRaid and not IsInRaid()) then
-        return
-    end
-    for _, line in ipairs(queue) do
-        pcall(SendChatMessage, line, ch)
-    end
-end
-
-local function QueueRecordAnnouncement(kind, spellName, amount, destName)
-    if not ScoopifyDB or (ScoopifyDB.announceChannel or "none") == "none" then return end
-    local kindLbl = (kind == "heal") and L.HUD_HEAL_FULL or L.HUD_DAMAGE_FULL
-    local what = spellName or kindLbl
-    local amtStr = ns:FormatNumber(amount or 0)
-    if type(destName) == "string" and destName ~= "" then
-        amtStr = amtStr .. " vs " .. destName
-    end
-    local line = string.format(L.ANNOUNCE_RECORD, kindLbl, what, amtStr)
-    if UnitAffectingCombat and UnitAffectingCombat("player") then
-        pendingAnnouncements[#pendingAnnouncements + 1] = line
-    else
-        pendingAnnouncements[#pendingAnnouncements + 1] = line
-        FlushPendingAnnouncements()
-    end
-end
-
-local function RecordSpellHit(charData, spellName, spellID, amount, isCrit, kind, destName)
-    if not charData or not spellName or spellName == "" or not amount or amount <= 0 then return false end
-    if IsTargetBlacklistedForRecord(destName) then return false end
-    charData.spellRecords = charData.spellRecords or {}
-    local rec = charData.spellRecords[spellName]
-    if type(rec) ~= "table" then
-        rec = { crit = 0, normal = 0, spellID = spellID, isHeal = (kind == "heal") }
-        charData.spellRecords[spellName] = rec
-    end
-    if spellID and not rec.spellID then rec.spellID = spellID end
-    local isNewSpellRecord = false
-    if isCrit then
-        if amount > (rec.crit or 0) then
-            rec.crit = amount
-            rec.critTarget = destName
-            rec.critTime = time and time() or 0
-            isNewSpellRecord = true
-        end
-    else
-        if amount > (rec.normal or 0) then
-            rec.normal = amount
-            rec.normalTarget = destName
-            rec.normalTime = time and time() or 0
-        end
-    end
-    return isNewSpellRecord
-end
-
-local function AppendSpellTooltipRecord(tooltip, spellName, spellID)
-    if not tooltip or not ScoopifyDB or ScoopifyDB.showSpellTooltips == false then return end
-    local charData = ns:GetCharData()
-    local recs = charData and charData.spellRecords
-    if type(recs) ~= "table" then return end
-    local rec = spellName and recs[spellName]
-    if not rec and spellID then
-        for _, r in pairs(recs) do
-            if type(r) == "table" and r.spellID == spellID then
-                rec = r
-                break
-            end
-        end
-    end
-    if not rec or ((rec.crit or 0) <= 0 and (rec.normal or 0) <= 0) then return end
-    tooltip:AddLine(" ")
-    tooltip:AddLine(L.TT_SPELL_REC_HEADER, 1, 0.82, 0)
-    if (rec.crit or 0) > 0 then
-        local tgt = (type(rec.critTarget) == "string" and rec.critTarget ~= "") and (" (" .. rec.critTarget .. ")") or ""
-        tooltip:AddLine(string.format(L.TT_SPELL_REC_CRIT, ns:FormatNumber(rec.crit), tgt), 1, 0.9, 0.4)
-    end
-    if (rec.normal or 0) > 0 then
-        local tgt = (type(rec.normalTarget) == "string" and rec.normalTarget ~= "") and (" (" .. rec.normalTarget .. ")") or ""
-        tooltip:AddLine(string.format(L.TT_SPELL_REC_NORM, ns:FormatNumber(rec.normal), tgt), 0.85, 0.85, 0.85)
-    end
-end
-
-local function InstallSpellTooltipHook()
-    if tooltipHookInstalled then return end
-    tooltipHookInstalled = true
-    if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType and Enum.TooltipDataType.Spell then
-        pcall(TooltipDataProcessor.AddTooltipPostCall, Enum.TooltipDataType.Spell, function(tooltip, data)
-            local sid = data and data.id
-            local sname = sid and C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(sid) or (sid and GetSpellInfo and GetSpellInfo(sid))
-            AppendSpellTooltipRecord(tooltip, sname, sid)
-        end)
-    elseif GameTooltip and GameTooltip.HookScript then
-        pcall(GameTooltip.HookScript, GameTooltip, "OnTooltipSetSpell", function(tooltip)
-            local ok, sname, sid = pcall(tooltip.GetSpell, tooltip)
-            if ok then AppendSpellTooltipRecord(tooltip, sname, sid) end
-        end)
-    end
-end
-
-function ns:RegisterCrit(amount, kind, meta)
+function ns:RegisterCrit(amount, kind)
     kind = (kind == "heal") and "heal" or "damage"
     if kind == "damage" and ScoopifyDB.trackDamage == false then return end
     if kind == "heal" and ScoopifyDB.trackHeal == false then return end
 
-    -- Min damage/heal threshold check (only when amount is known & non-secret).
-    if type(amount) == "number" and amount > 0 then
+    if self:IsCLEUActive() and type(amount) == "number" and amount > 0 then
         if kind == "damage" and (ScoopifyDB.minDamage or 0) > 0 and amount < ScoopifyDB.minDamage then return end
         if kind == "heal" and (ScoopifyDB.minHeal or 0) > 0 and amount < ScoopifyDB.minHeal then return end
     end
 
-    local charData = self:GetCharData()
-    local isRecord = false
-    local isSpellRecord = false
     local now = GetTime and GetTime() or 0
-    local spellName = meta and meta.spellName
-    local spellID = meta and meta.spellID
-    local destName = meta and meta.destName
-    local allowRecord = not IsTargetBlacklistedForRecord(destName)
-
-    self.sessionCrits = (self.sessionCrits or 0) + 1
-    self.currentStreak = (self.currentStreak or 0) + 1
-    if self.currentStreak > (charData.bestStreak or 0) then
-        charData.bestStreak = self.currentStreak
-    end
-
-    if spellName and amount and amount > 0 and allowRecord then
-        isSpellRecord = RecordSpellHit(charData, spellName, spellID, amount, true, kind, destName)
+    local isMilestone = false
+    -- Without the combat log no normal hit ever ends a streak.
+    if self:IsCLEUActive() then
+        local charData = self:GetCharData()
+        self.sessionCrits = (self.sessionCrits or 0) + 1
+        self.currentStreak = (self.currentStreak or 0) + 1
+        if self.currentStreak > (charData.bestStreak or 0) then
+            charData.bestStreak = self.currentStreak
+        end
+        isMilestone = self.currentStreak == 3 or self.currentStreak == 5 or self.currentStreak == 10
     end
 
     if kind == "heal" then
-        lastHealCritTime = now
         critBatch.healCount = critBatch.healCount + 1
-        if amount and amount > 0 then
-            critBatch.healSum = critBatch.healSum + amount
-            if allowRecord and amount > (charData.recordHeal or 0) then
-                charData.recordHeal = amount
-                critBatch.healCharRecord = true
-                isRecord = true
-            end
-            if allowRecord and amount > (ScoopifyDB.recordHeal or 0) then
-                ScoopifyDB.recordHeal = amount
-                ScoopifyDB.recordHealChar = charData.name
-                critBatch.healGlobalRecord = true
-                isRecord = true
-            end
-        end
+        critBatch.healSum = critBatch.healSum + (amount or 0)
     else
-        lastDamageCritTime = now
         critBatch.damageCount = critBatch.damageCount + 1
-        if amount and amount > 0 then
-            critBatch.damageSum = critBatch.damageSum + amount
-            if allowRecord and amount > (charData.record or 0) then
-                charData.record = amount
-                critBatch.damageCharRecord = true
-                isRecord = true
-            end
-            if allowRecord and amount > (ScoopifyDB.recordPlayer or 0) then
-                ScoopifyDB.recordPlayer = amount
-                ScoopifyDB.recordChar = charData.name
-                critBatch.damageGlobalRecord = true
-                isRecord = true
-            end
-        end
+        critBatch.damageSum = critBatch.damageSum + (amount or 0)
     end
 
-    if isRecord then
-        QueueRecordAnnouncement(kind, spellName, amount, destName)
-        if ScoopifyDB.autoScreenshot and type(Screenshot) == "function" then
-            pcall(Screenshot)
-        end
-    end
-    if (isRecord or isSpellRecord) and ScoopifyDB.showRecordBanner ~= false and self.UI and self.UI.ShowRecordBanner then
-        self.UI:ShowRecordBanner(kind, spellName, amount, destName, spellID)
-    elseif (self.currentStreak == 3 or self.currentStreak == 5 or self.currentStreak == 10)
-        and ScoopifyDB.showRecordBanner ~= false and self.UI and self.UI.ShowStreakBanner
-    then
+    if isMilestone and ScoopifyDB.showStreakBanner ~= false and self.UI and self.UI.ShowStreakBanner then
         self.UI:ShowStreakBanner(self.currentStreak)
     end
 
-    local isMilestone = (self.currentStreak == 3 or self.currentStreak == 5 or self.currentStreak == 10)
     local throttle = tonumber(ScoopifyDB.soundThrottle)
     if throttle == nil then throttle = DEFAULT_SOUND_THROTTLE end
     local chance = tonumber(ScoopifyDB.soundChance) or 100
-    local passesChance = isRecord or isMilestone or chance >= 100 or (math.random(1, 100) <= chance)
+    local passesChance = isMilestone or chance >= 100 or (math.random(1, 100) <= chance)
     if ShouldPlaySoundInContext() and passesChance and (now - lastSoundTime) >= throttle then
-        self.Sounds:PlayForCrit(isRecord, false, kind)
+        self.Sounds:PlayForCrit(false, kind)
         lastSoundTime = now
     end
 
@@ -1077,13 +676,12 @@ local function HandleCLEU()
     local getInfo = GetCLEUInfoFunc()
     if not getInfo then return end
 
-    local ok, _, subevent, _, sourceGUID, _, sourceFlags, _, _, destName, _, _, arg12, arg13, _, arg15, arg16, _, arg18, _, _, arg21 = pcall(getInfo)
+    local ok, _, subevent, _, sourceGUID, _, sourceFlags, _, _, _, _, _, arg12, arg13, _, arg15, arg16, _, arg18, _, _, arg21 = pcall(getInfo)
     if not ok then return end
 
     subevent = ReadValue(subevent)
     sourceGUID = ReadValue(sourceGUID)
     sourceFlags = ReadNumber(sourceFlags)
-    destName = ReadValue(destName)
     if not subevent or not sourceGUID then return end
 
     if not playerGUID and UnitGUID then
@@ -1101,17 +699,15 @@ local function HandleCLEU()
     end
     if not isPlayer and not isOwnPet then return end
 
-    local charData = ns:GetCharData()
     if subevent == "SWING_DAMAGE" then
         if ScoopifyDB.trackAutoAttacks == false then return end
         local amount = ReadNumber(arg12)
         local crit = (ReadValue(arg18) == true)
         ns.sessionHits = (ns.sessionHits or 0) + 1
         if crit then
-            ns:RegisterCrit(amount, "damage", { spellName = "Auto Attack", destName = destName, isPet = isOwnPet })
+            ns:RegisterCrit(amount, "damage")
         else
             ns.currentStreak = 0
-            RecordSpellHit(charData, "Auto Attack", nil, amount, false, "damage", destName)
         end
     elseif subevent == "RANGE_DAMAGE" or subevent == "SPELL_DAMAGE" or subevent == "SPELL_PERIODIC_DAMAGE" then
         if subevent == "SPELL_PERIODIC_DAMAGE" and ScoopifyDB.trackDots == false then return end
@@ -1122,10 +718,9 @@ local function HandleCLEU()
         local crit = (ReadValue(arg21) == true)
         ns.sessionHits = (ns.sessionHits or 0) + 1
         if crit then
-            ns:RegisterCrit(amount, "damage", { spellID = spellID, spellName = spellName, destName = destName, isPet = isOwnPet })
+            ns:RegisterCrit(amount, "damage")
         else
             ns.currentStreak = 0
-            RecordSpellHit(charData, spellName, spellID, amount, false, "damage", destName)
         end
     elseif subevent == "SPELL_HEAL" or subevent == "SPELL_PERIODIC_HEAL" then
         if subevent == "SPELL_PERIODIC_HEAL" and ScoopifyDB.trackHots == false then return end
@@ -1140,10 +735,9 @@ local function HandleCLEU()
         local crit = (ReadValue(arg18) == true)
         ns.sessionHits = (ns.sessionHits or 0) + 1
         if crit then
-            ns:RegisterCrit(amount, "heal", { spellID = spellID, spellName = spellName, destName = destName, isPet = isOwnPet })
+            ns:RegisterCrit(amount, "heal")
         else
             ns.currentStreak = 0
-            RecordSpellHit(charData, spellName, spellID, amount, false, "heal", destName)
         end
     end
 end
@@ -1593,14 +1187,12 @@ end
 local eventFrame = CreateFrame("Frame")
 eventFrame:RegisterEvent("ADDON_LOADED")
 eventFrame:RegisterEvent("PLAYER_LOGIN")
-eventFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
 eventFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
 eventFrame:RegisterEvent("PLAYER_ENTER_COMBAT")
 eventFrame:RegisterEvent("PLAYER_LEAVE_COMBAT")
 eventFrame:RegisterEvent("START_AUTOREPEAT_SPELL")
 eventFrame:RegisterEvent("STOP_AUTOREPEAT_SPELL")
 eventFrame:RegisterEvent("UNIT_COMBAT")
-pcall(eventFrame.RegisterEvent, eventFrame, "CRITERIA_UPDATE")
 if eventFrame.RegisterUnitEvent then
     eventFrame:RegisterUnitEvent("UNIT_SPELLCAST_SENT", "player")
     eventFrame:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
@@ -1638,9 +1230,7 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
         if UnitGUID then
             playerGUID = UnitGUID("player")
         end
-        ns:SyncRecordsFromStatistics(false)
         local charData = ns:GetCharData()
-        InstallSpellTooltipHook()
         ns:NotifyVisuals()
         ns:Print(string.format(
             L.LOADED_MSG,
@@ -1648,10 +1238,6 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
             ns:FormatNumber(charData.scoops),
             ns:FormatNumber(ScoopifyDB.totalScoops)
         ))
-    elseif event == "PLAYER_ENTERING_WORLD" then
-        ns:SyncRecordsFromStatistics(false)
-    elseif event == "CRITERIA_UPDATE" then
-        ns:SyncRecordsFromStatistics(true)
     elseif event == "PLAYER_REGEN_ENABLED" then
         isAutoAttacking = false
         isAutoRepeating = false
@@ -1660,8 +1246,6 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
         pendingDamageCasts = {}
         pendingHealCasts = {}
         castTargetsByGUID = {}
-        FlushPendingAnnouncements()
-        ns:SyncRecordsFromStatistics(true)
     elseif event == "PLAYER_ENTER_COMBAT" then
         isAutoAttacking = true
     elseif event == "PLAYER_LEAVE_COMBAT" then
@@ -1701,8 +1285,6 @@ end)
 ns.FlushMessages = FlushMessages
 ns.HandleCLEU = HandleCLEU
 ns.HandleUnitCombat = HandleUnitCombat
-ns.FlushPendingAnnouncements = FlushPendingAnnouncements
-ns.AppendSpellTooltipRecord = AppendSpellTooltipRecord
 
 -- Blizzard Addon Compartment callbacks
 function Scoopify_OnAddonCompartmentClick(_, button)
@@ -1763,15 +1345,7 @@ SlashCmdList["SCOOPIFY"] = function(rawMsg)
     elseif cmd == "stats" then
         ns:PrintStats()
     elseif cmd == "test" then
-        local arg = rest:lower()
-        if arg == "record" or arg == "banner" then
-            if ns.UI and ns.UI.ShowRecordBanner then
-                ns.UI:ShowRecordBanner("damage", "Pyroblast", 4210, "Ragnaros")
-            end
-            ns.Sounds:PlayForCrit(true, true, "damage")
-        else
-            ns:TestCrit(arg == "heal" and "heal" or "damage")
-        end
+        ns:TestCrit(rest:lower() == "heal" and "heal" or "damage")
     elseif cmd == "throttle" then
         local v = tonumber(rest)
         if v and v >= 0 and v <= 10 then
@@ -1791,6 +1365,10 @@ SlashCmdList["SCOOPIFY"] = function(rawMsg)
             ns:Print(L.OPT_CHANCE .. ": " .. tostring(ScoopifyDB.soundChance or 100) .. "% (1-100)")
         end
     elseif cmd == "filter" then
+        if not ns:IsCLEUActive() then
+            ns:Print(L.FILTER_NEEDS_LOG)
+            return
+        end
         local sub, val = rest:match("^(%S+)%s*(.-)$")
         sub = sub and sub:lower() or ""
         if sub == "off" or sub == "blacklist" or sub == "whitelist" then
@@ -1814,48 +1392,6 @@ SlashCmdList["SCOOPIFY"] = function(rawMsg)
             ns:Print("Usage: /scoop filter off|blacklist|whitelist|add <id/name>|remove <id/name>|clear")
         end
         ns:NotifyVisuals()
-    elseif cmd == "ignoretarget" then
-        if rest == "" then
-            ns:Print("Usage: /scoop ignoretarget <name|clear>")
-        elseif rest:lower() == "clear" then
-            ScoopifyDB.targetBlacklist = {}
-            ns:Print(string.format(L.FILTER_UPDATED, "clear"))
-        else
-            ScoopifyDB.targetBlacklist = ScoopifyDB.targetBlacklist or {}
-            local key = rest:lower()
-            if ScoopifyDB.targetBlacklist[key] then
-                ScoopifyDB.targetBlacklist[key] = nil
-                ns:Print(string.format(L.TARGET_UNIGNORED, rest))
-            else
-                ScoopifyDB.targetBlacklist[key] = true
-                ns:Print(string.format(L.TARGET_IGNORED, rest))
-            end
-        end
-    elseif cmd == "records" then
-        local charData = ns:GetCharData()
-        local sub, spellArg = rest:match("^(%S+)%s*(.-)$")
-        if sub and sub:lower() == "clear" and spellArg ~= "" and charData.spellRecords then
-            charData.spellRecords[spellArg] = nil
-            ns:Print(string.format(L.RECORD_CLEARED, spellArg))
-        else
-            local list = {}
-            for sname, rec in pairs(charData.spellRecords or {}) do
-                if type(rec) == "table" and (rec.crit or 0) > 0 then
-                    list[#list + 1] = { name = sname, crit = rec.crit, target = rec.critTarget }
-                end
-            end
-            table.sort(list, function(a, b) return a.crit > b.crit end)
-            if #list == 0 then
-                ns:Print(L.RECORDS_EMPTY)
-            else
-                ns:Print(L.RECORDS_HEADER)
-                for i = 1, math.min(#list, 10) do
-                    local r = list[i]
-                    local tgt = r.target and (" (" .. r.target .. ")") or ""
-                    print(string.format("  %d. %s: %s%s", i, r.name, ns:FormatNumber(r.crit), tgt))
-                end
-            end
-        end
     elseif cmd == "mode" then
         local modeArg = rest:lower()
         if modeArg == "single" then

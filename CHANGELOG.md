@@ -4,6 +4,12 @@ All notable changes to Scoopify will be documented in this file.
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-12-26
+
+- Remove the crit records with everything that belonged to them: the lines in the window, the tooltip and spell tooltips, the record banner, record sound, screenshots, chat announcements, ignored targets and `/scoop records`. WoW: Forever does not tell addons how hard a crit hit, so they always stayed at 0 there. Counters and settings are kept.
+- Hide what needs the combat log on clients that do not give it to addons, such as Forever: streaks, crit rate and the filters by amount, spell, ticks, auto-attacks, pets and overheal.
+- Fix the version shown in the settings and the overlapping options in German.
+
 ## [1.7.0] - 2026-12-12
 
 - Add configurable sound throttle/cooldown (`/scoop throttle`) and playback chance (`/scoop chance`), DoT/HoT, Auto-Attack, Pet, Minimum Damage/Heal, Overheal, and Trivial target filters, plus GUI & slash Spell Whitelist/Blacklist and Target Blacklist controls.

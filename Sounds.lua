@@ -219,9 +219,6 @@ function Sounds:RemoveCustom(id)
             if ScoopifyDB.healSoundId == id then
                 ScoopifyDB.healSoundId = "none"
             end
-            if ScoopifyDB.recordSoundId == id then
-                ScoopifyDB.recordSoundId = "none"
-            end
             if ScoopifyDB.characters then
                 for _, charData in pairs(ScoopifyDB.characters) do
                     if charData.soundId == id then
@@ -269,15 +266,8 @@ function Sounds:PickRandomSound()
     return pick
 end
 
-function Sounds:ResolveCritSound(isRecord, kind)
+function Sounds:ResolveCritSound(kind)
     if not ScoopifyDB then return BUILTIN_SOUNDS[1] end
-
-    if isRecord and ScoopifyDB.recordSoundId and ScoopifyDB.recordSoundId ~= "none" then
-        local recordEntry = self:GetById(ScoopifyDB.recordSoundId)
-        if recordEntry then
-            return recordEntry
-        end
-    end
 
     if kind == "heal" and ScoopifyDB.healSoundId and ScoopifyDB.healSoundId ~= "none" then
         local healEntry = self:GetById(ScoopifyDB.healSoundId)
@@ -331,8 +321,8 @@ function Sounds:PlayById(id, reportError)
     return self:PlayEntry(entry, reportError)
 end
 
-function Sounds:PlayForCrit(isRecord, reportError, kind)
-    local entry = self:ResolveCritSound(isRecord, kind)
+function Sounds:PlayForCrit(reportError, kind)
+    local entry = self:ResolveCritSound(kind)
     return self:PlayEntry(entry, reportError == true), entry
 end
 

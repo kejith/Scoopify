@@ -16,7 +16,7 @@ themselves are uploaded by `release.yml`.
 The text is in `curseforge-description.md`, the banner and the pictures are in `store/`. `just store` renews them,
 `just store-status` says what changed since the last release.
 
-1. **Images tab:** upload `1-counter.jpg` to `5-classic.jpg`.
+1. **Images tab:** upload `1-counter.jpg` to `4-themes.jpg`.
 2. **Description:** switch the editor to Markdown and paste the text. Its pictures come from this repository (branch
    `main`), so they are up to date after every push without touching the page.
 3. If CurseForge does not show pictures from outside, replace the address of each one with that of the uploaded picture
@@ -25,7 +25,8 @@ The text is in `curseforge-description.md`, the banner and the pictures are in `
 ## With every release
 
 1. Before it: `just store`, look at every renewed picture, and adapt `curseforge-description.md` when a function was added,
-   changed or removed. Pictures and text belong to the commit of the release.
+   changed or removed. Name only what works in the game: on Forever addons get neither the combat log nor the amount of
+   a crit, and what needs them is hidden there. Pictures and text belong to the commit of the release.
 2. After it: `just store-status`, then say what changed, which pictures to replace on CurseForge by file name (or that all
    stay), and whether the description changed; if so, with its whole text, ready to paste.
 
@@ -34,8 +35,8 @@ A new window or function that a player should see gets a picture of its own in `
 ## What the pictures need
 
 `scripts/store_images.py` runs the addon in a simulated client (`scripts/store/`): `layout.lua` places the frames, `paint.py`
-draws them, `scene.py` plays an
-evening of a made-up paladin. A method of the game that `layout.lua` does not know stops the run
+draws them, `scene.py` plays a
+short fight of a made-up paladin. A method of the game that `layout.lua` does not know stops the run
 with its name, as does a missing texture. The simulation is not the game: rendering and input still need a look in the
 client. All files of `scripts/store/` except `scene.py` are the same in Scoopify and WoWToolsForever: change both.
 
@@ -43,7 +44,6 @@ The font and the art of the game are not part of this repository. Export them fr
 `build/gameart/` (ignored by git):
 
 - `FRIZQT__.TTF`, the font of the game
-- `icons/<FileDataID>.png` for the spells the pictures use
 - `icons/ui-goldicon.png`, `icons/ui-silvericon.png` and `icons/ui-coppericon.png` from `interface/moneyframe`
 - the other textures in the folders of the game, for example `interface/buttons/ui-checkbox-up.png`
 
