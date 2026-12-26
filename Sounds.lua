@@ -318,7 +318,7 @@ function Sounds:PlayEntry(entry, reportError)
     elseif entry.path then
         if PlaySoundFile then
             local ok, willPlay = pcall(PlaySoundFile, entry.path, channel)
-            -- The client answers nil, not false, when it cannot play.
+            -- willPlay is documented as true or nil, never false.
             played = ok and willPlay and true or false
         end
     end

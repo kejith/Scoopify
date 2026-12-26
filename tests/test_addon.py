@@ -597,7 +597,7 @@ def test_unplayable_sound_is_reported():
     lua.execute('SlashCmdList["SCOOPIFY"]("addsound here.mp3 Here")')
     assert len(lua.globals().TEST_PLAYED) == 1 and lua.globals().TEST_PLAYED[1].path.endswith("here.mp3")
     assert not said("Could not play")
-    # What the client answers for a file it does not know: nil.
+    # A sound that cannot play: nil instead of true.
     lua.execute("function PlaySoundFile() return nil end; function PlaySound() return nil end")
     lua.execute('SlashCmdList["SCOOPIFY"]("addsound late.mp3 Late")')
     assert len(said("Could not play sound 'Late'")) == 1

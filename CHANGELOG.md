@@ -6,7 +6,7 @@ All notable changes to Scoopify will be documented in this file.
 
 - Do not count a crit on yourself or a friendly target as your own damage crit.
 - Play crit sounds without going through every LibSharedMedia sound each time.
-- A newly added sound is played at once, and a sound the game cannot play is now reported (the message never showed before).
+- A newly added sound is played at once, and a sound the game cannot play is reported.
 - Remove the unfinished setting "sound in PvP only", which no menu or command could switch on, and a few unused texts. Your settings and counters are kept.
 
 ## [1.7.1] - 2026-12-26
