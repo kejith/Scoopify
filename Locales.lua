@@ -24,7 +24,6 @@ local L = {
     COUNTER_SUFFIX = " [Current: %s | Char: %s | Total: %s]",
 
     -- HUD & Tooltip
-    HUD_CURRENT_LABEL = "Scoops",
     HUD_DAMAGE_LABEL = "DMG",
     HUD_HEAL_LABEL = "HEAL",
     HUD_DAMAGE_FULL = "Damage",
@@ -35,7 +34,6 @@ local L = {
     HUD_PAUSED_TAG = "(Paused)",
     HUD_PAUSED_HINT = "Paused — click play to resume",
     HUD_CLOSE_HINT = "Window hidden. Type /scoop ui to show it again.",
-    HUD_SCOOPS_SINGLE = "Scoops: %s",
     TT_HEADER = "Scoopify Statistics",
     TT_CURRENT = "Current Counter",
     TT_THIS_CHAR = "Character Total",
@@ -56,7 +54,6 @@ local L = {
     BTN_TT_SETTINGS = "Open Scoopify settings",
     BTN_TT_TOGGLE = "Pause / resume crit tracking",
     BTN_TT_CLOSE = "Hide window (/scoop ui to show again)",
-    BTN_TT_MINIMIZE = "Minimize / expand window",
 
     -- Detection labels
     DETECT_CLEU = "Combat Log (exact)",
@@ -165,7 +162,6 @@ local L = {
     OPT_COMBAT_ONLY = "Sound in Combat Only",
     OPT_MUTE_RAID = "Mute Sound in Raids",
     OPT_MUTE_DUNGEON = "Mute Sound in Dungeons",
-    OPT_PVP_ONLY = "Sound in PvP Only",
     ANNOUNCE_NONE = "Off",
     OPT_MIN_DMG = "Min Damage Threshold",
     OPT_MIN_HEAL = "Min Heal Threshold",
@@ -184,7 +180,6 @@ local L = {
     FILTER_WHITELIST = "Whitelist",
     OPT_SPELL_FILTER_ADD = "Spell ID / Name:",
     BTN_CLEAR = "Clear",
-    POPUP_SEARCH_HINT = "Filter sounds...",
     HELP_HEADER = "Scoopify Commands (/scoopify or /scoop):",
     HELP_LINES = {
         "  /scoop on | off                   - Enable or disable addon",
@@ -221,7 +216,6 @@ if GetLocale and GetLocale() == "deDE" then
         CRIT_AMOUNT_TOTAL = " (Gesamt: %s)",
         COUNTER_SUFFIX = " [Aktuell: %s | Char: %s | Gesamt: %s]",
 
-        HUD_CURRENT_LABEL = "Scoops",
         HUD_DAMAGE_LABEL = "DMG",
         HUD_HEAL_LABEL = "HEAL",
         HUD_DAMAGE_FULL = "Schaden",
@@ -252,7 +246,6 @@ if GetLocale and GetLocale() == "deDE" then
         BTN_TT_SETTINGS = "Scoopify-Einstellungen \195\182ffnen",
         BTN_TT_TOGGLE = "Z\195\164hlen pausieren / fortsetzen",
         BTN_TT_CLOSE = "Fenster schlie\195\159en (/scoop ui zum \195\150ffnen)",
-        BTN_TT_MINIMIZE = "Fenster minimieren / aufklappen",
 
         DETECT_CLEU = "Kampflog (exakt)",
         DETECT_UNIT_COMBAT = "Unit Combat",
@@ -354,7 +347,6 @@ if GetLocale and GetLocale() == "deDE" then
         OPT_COMBAT_ONLY = "Sound nur im Kampf",
         OPT_MUTE_RAID = "Sound in Raids stummschalten",
         OPT_MUTE_DUNGEON = "Sound in Dungeons stummschalten",
-        OPT_PVP_ONLY = "Sound nur im PvP",
         ANNOUNCE_NONE = "Aus",
         OPT_MIN_DMG = "Mindestschaden-Schwelle",
         OPT_MIN_HEAL = "Mindestheilung-Schwelle",
@@ -373,7 +365,6 @@ if GetLocale and GetLocale() == "deDE" then
         FILTER_WHITELIST = "Whitelist",
         OPT_SPELL_FILTER_ADD = "Zauber-ID / Name:",
         BTN_CLEAR = "Leeren",
-        POPUP_SEARCH_HINT = "Sounds filtern...",
         HELP_HEADER = "Scoopify Befehle (/scoopify oder /scoop):",
         HELP_LINES = {
             "  /scoop on | off                   - Addon ein- oder ausschalten",

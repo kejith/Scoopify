@@ -8,6 +8,7 @@
 """
 
 import os
+import re
 from lupa.lua54 import LuaRuntime
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -382,6 +383,22 @@ def test_toc_files_exist():
     assert os.path.isfile(os.path.join(ROOT, "sounds", "crit.mp3")), "Missing sounds/crit.mp3"
     assert os.path.isfile(os.path.join(ROOT, "Media", "Icon.tga")), "Missing Media/Icon.tga"
     print("PASS: test_toc_files_exist")
+
+
+def test_locale_keys_are_used():
+    """Every text is read as L.KEY somewhere, every L.KEY has a text, and no translation is left over."""
+    code = "\n".join(read_file(f) for f in toc_lua_files() if f != "Locales.lua")
+    code = re.sub(r"--[^\n]*", "", code)
+    assert not re.search(r"\bL\[|\bns\.L\b(?!\s*\n)", code), "a text is looked up another way, which this test cannot follow"
+    used = set(re.findall(r"\bL\.([A-Z][A-Z0-9_]*)\b", code))
+    english, german = read_file("Locales.lua").split("local de = {")
+    keys = set(re.findall(r"^    ([A-Z][A-Z0-9_]*) = ", english, re.M))
+    translated = set(re.findall(r"^        ([A-Z][A-Z0-9_]*) = ", german, re.M))
+    assert len(keys) > 100 and len(translated) > 100, "the format of Locales.lua changed"
+    assert keys <= used, f"unused texts: {sorted(keys - used)}"
+    assert used <= keys, f"missing texts: {sorted(used - keys)}"
+    assert translated <= keys, f"translations without an English text: {sorted(translated - keys)}"
+    print("PASS: test_locale_keys_are_used")
 
 
 def test_counters_and_resets():
@@ -1210,6 +1227,7 @@ def test_p0_p1_features_and_bugfixes():
 
 if __name__ == "__main__":
     test_toc_files_exist()
+    test_locale_keys_are_used()
     test_counters_and_resets()
     test_sounds_modes_and_custom()
     test_cleu_and_group_filter()
