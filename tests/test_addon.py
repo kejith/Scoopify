@@ -52,6 +52,7 @@ def new_runtime(locale="deDE", pre_db_lua=None, cleu_restricted=True):
     _G.TEST_TARGET_IS_PLAYER = true
     _G.TEST_TARGET_IS_SELF = false
     _G.TEST_TARGET_IS_FRIEND = false
+    _G.TEST_TARGET_ATTACKABLE = true
     _G.TEST_TARGET_EXISTS = true
     _G.TEST_CLEU_RESTRICTED = true
     _G.TEST_CLEU_EVENT = nil
@@ -144,6 +145,7 @@ def new_runtime(locale="deDE", pre_db_lua=None, cleu_restricted=True):
         return false
     end
     function UnitIsFriend(a, b) return _G.TEST_TARGET_IS_FRIEND == true end
+    function UnitCanAttack() return _G.TEST_TARGET_ATTACKABLE == true end
     function UnitExists() return _G.TEST_TARGET_EXISTS end
     function IsShiftKeyDown() return false end
     function IsControlKeyDown() return _G.TEST_CTRL_DOWN == true end
@@ -537,6 +539,21 @@ def test_sounds_modes_and_custom():
     assert removed is not None
     assert db.soundId == "scoops_classic"
     print("PASS: test_sounds_modes_and_custom")
+
+
+def test_crits_taken_by_a_friendly_target():
+    lua, _ = make_env(locale="enUS")
+    db = lua.globals().ScoopifyDB
+    # Yourself or a friend targeted, a mob crits them: not your crit, with any group filter.
+    lua.execute("_G.TEST_TARGET_ATTACKABLE = false")
+    for i, (group, mode) in enumerate([(False, "smart"), (True, "always"), (True, "aggro")]):
+        lua.globals().TEST_IN_GROUP = group
+        db.groupFilter = mode
+        lua.execute(f'_G.TEST_TIME = {200 + i * 5}; FireEvent("UNIT_COMBAT", "target", "WOUND", "CRITICAL", 300); RunTimers()')
+    assert db.totalScoops == 0 and len(lua.globals().TEST_PLAYED) == 0
+    lua.execute('_G.TEST_TARGET_ATTACKABLE = true; _G.TEST_IN_GROUP = false; _G.TEST_TIME = 230; FireEvent("UNIT_COMBAT", "target", "WOUND", "CRITICAL", 300); RunTimers()')
+    assert db.totalScoops == 1
+    print("PASS: test_crits_taken_by_a_friendly_target")
 
 
 def test_cleu_and_group_filter():
@@ -1249,6 +1266,7 @@ if __name__ == "__main__":
     test_counters_and_resets()
     test_leftover_pvp_only_setting()
     test_sounds_modes_and_custom()
+    test_crits_taken_by_a_friendly_target()
     test_cleu_and_group_filter()
     test_heal_and_damage_split()
     test_ui_options_and_slash()

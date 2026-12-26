@@ -1113,6 +1113,8 @@ local function HandleUnitCombat(unit, action, flag, amount, schoolMask)
     if action == "WOUND" then
         if ScoopifyDB.trackDamage == false then return end
         if unit ~= "target" then return end
+        -- Yourself or a friend as the target gets critted too: that is damage taken, not yours.
+        if UnitCanAttack and ReadValue(UnitCanAttack("player", "target")) == false then return end
         if UnitAffectingCombat and not UnitAffectingCombat("player") then return end
 
         local inGroup = IsInGroup and IsInGroup()

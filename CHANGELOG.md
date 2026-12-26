@@ -4,6 +4,7 @@ All notable changes to Scoopify will be documented in this file.
 
 ## [Unreleased]
 
+- Do not count a crit on yourself or a friendly target as your own damage crit.
 - Remove the unfinished setting "sound in PvP only", which no menu or command could switch on, and a few unused texts. Your settings and counters are kept.
 
 ## [1.7.1] - 2026-12-26
