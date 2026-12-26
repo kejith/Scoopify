@@ -10,6 +10,7 @@
 ## Version: 1.7.1
 ## X-Website: https://github.com/kejith/Scoopify
 ## X-Curse-Project-ID: 1861489
+## X-Wago-ID: aNe9rbN2
 ## SavedVariables: ScoopifyDB
 ## OptionalDeps: LibSharedMedia-3.0, LibStub, LibDataBroker-1.1
 
