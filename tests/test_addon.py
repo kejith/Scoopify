@@ -556,6 +556,38 @@ def test_crits_taken_by_a_friendly_target():
     print("PASS: test_crits_taken_by_a_friendly_target")
 
 
+def test_crit_sound_does_not_walk_libsharedmedia():
+    lua, ns = make_env(locale="enUS", pre_db_lua="""
+        _G.TEST_LSM_FETCHES, _G.TEST_LSM_LISTS = 0, 0
+        local lsm = {}
+        function lsm:List() _G.TEST_LSM_LISTS = _G.TEST_LSM_LISTS + 1; return { "Horn", "Gong" } end
+        function lsm:Fetch(_, name)
+            _G.TEST_LSM_FETCHES = _G.TEST_LSM_FETCHES + 1
+            return (name == "Horn" or name == "Gong") and ("Interface/Sounds/" .. name .. ".ogg") or nil
+        end
+        function LibStub(major) if major == "LibSharedMedia-3.0" then return lsm end end
+    """)
+    g = lua.globals()
+    db = g.ScoopifyDB
+
+    def crit(at):
+        g.TEST_LSM_FETCHES, g.TEST_LSM_LISTS = 0, 0
+        lua.execute(f'_G.TEST_TIME = {at}; FireEvent("UNIT_COMBAT", "target", "WOUND", "CRITICAL", 5); RunTimers()')
+        return g.TEST_PLAYED[len(g.TEST_PLAYED)]
+
+    assert crit(300).path.endswith("crit.mp3") and g.TEST_LSM_LISTS == 0 and g.TEST_LSM_FETCHES == 0
+    db.soundMode = "random"
+    crit(305)
+    assert g.TEST_LSM_LISTS == 0 and g.TEST_LSM_FETCHES == 0
+    db.soundMode, db.soundId = "single", "lsm:Horn"
+    assert crit(310).path.endswith("Horn.ogg") and g.TEST_LSM_LISTS == 0 and g.TEST_LSM_FETCHES == 1
+    # A sound whose addon is gone falls back to the classic one.
+    db.soundId = "lsm:Gone"
+    assert crit(315).path.endswith("crit.mp3")
+    assert ns.Sounds.GetById(ns.Sounds, "nothing") is None
+    print("PASS: test_crit_sound_does_not_walk_libsharedmedia")
+
+
 def test_cleu_and_group_filter():
     lua, ns = make_env(locale="enUS", cleu_restricted=False)
     db = lua.globals().ScoopifyDB
@@ -1267,6 +1299,7 @@ if __name__ == "__main__":
     test_leftover_pvp_only_setting()
     test_sounds_modes_and_custom()
     test_crits_taken_by_a_friendly_target()
+    test_crit_sound_does_not_walk_libsharedmedia()
     test_cleu_and_group_filter()
     test_heal_and_damage_split()
     test_ui_options_and_slash()

@@ -66,6 +66,23 @@ local BUILTIN_SOUNDS = {
 
 Sounds.lastRandomId = nil
 
+local function CustomEntry(custom)
+    return {
+        id = custom.id,
+        name = custom.name,
+        kind = custom.kind or "file",
+        path = custom.path,
+        kit = custom.kit,
+        isCustom = true,
+    }
+end
+
+local function LSMEntry(lsm, lsmName)
+    local path = lsm:Fetch("sound", lsmName, true)
+    if type(path) ~= "string" or path == "" then return nil end
+    return { id = "lsm:" .. lsmName, name = "[LSM] " .. lsmName, kind = "file", path = path, isLSM = true }
+end
+
 local function GetLSM()
     if LibStub then
         local ok, lsm = pcall(LibStub, "LibSharedMedia-3.0", true)
@@ -105,7 +122,8 @@ function Sounds:NormalizeInput(rawInput)
     return { kind = "file", path = path, defaultName = cleanName ~= "" and cleanName or baseName }
 end
 
-function Sounds:GetAll()
+-- withoutLSM: the random pool cannot hold LibSharedMedia sounds, so a crit need not fetch hundreds of them.
+function Sounds:GetAll(withoutLSM)
     local list = {}
     local byId = {}
 
@@ -117,39 +135,22 @@ function Sounds:GetAll()
     if ScoopifyDB and type(ScoopifyDB.customSounds) == "table" then
         for _, custom in ipairs(ScoopifyDB.customSounds) do
             if custom.id and custom.name and not byId[custom.id] then
-                local entry = {
-                    id = custom.id,
-                    name = custom.name,
-                    kind = custom.kind or "file",
-                    path = custom.path,
-                    kit = custom.kit,
-                    isCustom = true,
-                }
+                local entry = CustomEntry(custom)
                 list[#list + 1] = entry
                 byId[entry.id] = entry
             end
         end
     end
 
-    local lsm = GetLSM()
+    local lsm = not withoutLSM and GetLSM()
     if lsm and lsm.List and lsm.Fetch then
         local names = lsm:List("sound")
         if type(names) == "table" then
             for _, lsmName in ipairs(names) do
-                local lsmPath = lsm:Fetch("sound", lsmName, true)
-                if type(lsmPath) == "string" and lsmPath ~= "" then
-                    local id = "lsm:" .. lsmName
-                    if not byId[id] then
-                        local entry = {
-                            id = id,
-                            name = "[LSM] " .. lsmName,
-                            kind = "file",
-                            path = lsmPath,
-                            isLSM = true,
-                        }
-                        list[#list + 1] = entry
-                        byId[id] = entry
-                    end
+                local entry = LSMEntry(lsm, lsmName)
+                if entry and not byId[entry.id] then
+                    list[#list + 1] = entry
+                    byId[entry.id] = entry
                 end
             end
         end
@@ -160,8 +161,20 @@ end
 
 function Sounds:GetById(id)
     if not id or id == "none" then return nil end
-    local _, byId = self:GetAll()
-    return byId[id]
+    for _, entry in ipairs(BUILTIN_SOUNDS) do
+        if entry.id == id then return entry end
+    end
+    if ScoopifyDB and type(ScoopifyDB.customSounds) == "table" then
+        for _, custom in ipairs(ScoopifyDB.customSounds) do
+            if custom.id == id and custom.name then return CustomEntry(custom) end
+        end
+    end
+    local lsmName = type(id) == "string" and id:match("^lsm:(.+)$")
+    local lsm = lsmName and GetLSM()
+    if lsm and lsm.Fetch then
+        return LSMEntry(lsm, lsmName)
+    end
+    return nil
 end
 
 function Sounds:GetDisplayName(id)
@@ -233,7 +246,7 @@ function Sounds:RemoveCustom(id)
 end
 
 function Sounds:GetEnabledPool()
-    local list = self:GetAll()
+    local list = self:GetAll(true)
     local pool = {}
     local enabledMap = (ScoopifyDB and ScoopifyDB.soundPool) or {}
     for _, entry in ipairs(list) do
