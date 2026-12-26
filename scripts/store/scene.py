@@ -1,7 +1,8 @@
 """One evening of a made-up paladin, played through the events of the game.
 
 Forever and Retail keep the combat log from addons and the amount of a crit secret: there the addon counts UNIT_COMBAT and
-takes records from the game's statistics (`fight`). The Classic clients give it the combat log (`evening`).
+knows no records, because the game's statistics "largest hit" and "largest heal" stay empty (seen on Forever on
+2026-12-26). That is `fight`. The Classic clients give it the combat log: `evening`.
 
 Nothing here comes from a real account: the names are invented and the numbers are round guesses. A fixed seed keeps the
 pictures the same from one run to the next.
@@ -60,7 +61,11 @@ TooltipDataProcessor = { AddTooltipPostCall = function(_, fn) spellHooks[#spellH
 class Scoopify(SimClient):
     def __init__(self, scheme="classic", combat_log=False, **saved):
         lua = new_runtime("enUS", SAVED, cleu_restricted=not combat_log)
-        lua.execute("TEST_STATS[193], TEST_STATS[189] = 548, 566")  # largest hit and heal so far
+        if not combat_log:
+            lua.execute("""
+                ScoopifyDB.recordPlayer, ScoopifyDB.recordChar, ScoopifyDB.recordHeal, ScoopifyDB.recordHealChar = 0, "", 0, ""
+                for _, c in pairs(ScoopifyDB.characters) do c.record, c.recordHeal, c.spellRecords = 0, 0, nil end
+            """)
         lua.execute(f'ScoopifyDB.colorScheme = "{scheme}"')
         for key, value in saved.items():
             lua.execute(f"ScoopifyDB.{key} = {value}")
@@ -84,12 +89,10 @@ class Scoopify(SimClient):
         self.tick(1.5)
 
     def fight(self):
-        """A short session on Forever that ends with a new record."""
-        for heal, record in ((False, None), (True, None), (False, None), (True, 583), (False, None), (False, 641)):
+        """A short session on Forever."""
+        for heal in (False, True, False, True, False, False):
             unit, action = ("player", "HEAL") if heal else ("target", "WOUND")
             self.run(f'FireEvent("UNIT_COMBAT", "{unit}", "{action}", "CRITICAL", {{ __secret = true }}, 2)')
-            if record:
-                self.run(f'TEST_STATS[{189 if heal else 193}] = {record}; FireEvent("CRITERIA_UPDATE")')
             self.tick(8)
         self.run("if NS.UI.recordBanner then NS.UI.recordBanner:Hide() end; NS.UI.flashOverlay:Hide()")
         return self

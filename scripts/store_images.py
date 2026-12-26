@@ -27,7 +27,7 @@ EVERYTHING = {"showRecords": "true", "showCharTotal": "true", "showAccountTotal"
 
 
 def banner():
-    lines = ["Every critical hit gets its sound, its place in the", "count and, if it was your best, a fanfare"]
+    lines = ["Every critical hit gets its sound and its place", "in the count, for each of your characters"]
     return gallery.banner("SCOOPIFY", lines, Image.open(paint.ROOT / "logo.png"), 17, (0.86, 0.38, 0.27))
 
 
@@ -37,9 +37,9 @@ def hud():
     width, height = s.size(TIP)
     scale = min(1.3, 630 / height)
     s.place(HUD, 90, 250, 2.1)
-    s.chat(90, 400, 1.32, 570, 6)
+    s.chat(90, 400, 1.6, 470, 6)
     s.place(TIP, gallery.UNITS[0] - 90 - width * scale, 118, scale)
-    return gallery.picture("Every crit counts", "A small counter for damage and heals. Hover it for totals, records and your other characters", 7, (0.08, 0.72, 0.1), [s])
+    return gallery.picture("Every crit counts", "A small counter for damage and heals. Hover it for the totals and your other characters", 7, (0.08, 0.72, 0.1), [s])
 
 
 def records():
@@ -79,7 +79,7 @@ def sounds():
         ScoopifySoundPopupMenu.rows[7].scripts.OnEnter(ScoopifySoundPopupMenu.rows[7])
     """)
     s.place("ScoopifySoundPopupMenu", 860, 200, 1.5)
-    return gallery.picture("Your sound for every crit", "One sound, a random one or one per character, with their own for heals and records. Add your own files", 41, (0.93, 0.7, 0.11), [s])
+    return gallery.picture("Your sound for every crit", "One sound, a random one or one per character, and another for heals. Add your own files", 41, (0.93, 0.7, 0.11), [s])
 
 
 def filters():
@@ -89,7 +89,7 @@ def filters():
 def themes():
     clients = []
     for n, scheme in enumerate(("classic", "velvet_rose", "vivid_rose")):
-        s = Scoopify(scheme, **EVERYTHING).fight()
+        s = Scoopify(scheme, **EVERYTHING | {"showRecords": "false"}).fight()
         s.run(f"{HUD}.scripts.OnEnter({HUD})")
         width, height = s.size(TIP)
         middle = gallery.UNITS[0] * (2 * n + 1) / 6

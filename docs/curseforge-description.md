@@ -7,7 +7,7 @@
 ## The counter
 
 - Damage and heal crits, counted separately: a counter you can reset, the total of the character and that of the account
-- Your best hit and heal, and all your characters, as lines in the window or in its tooltip
+- The totals and all your characters in the tooltip; lines for the totals can also be shown in the window
 - Move it, resize it, lock it; every line can be switched on or off
 - Title bar with pause, reset and settings, shown on hover
 - Minimap button (off by default), addon compartment and LibDataBroker
@@ -15,7 +15,7 @@
 ## Sounds
 
 - One sound for all characters, a random one from your pool, or one per character
-- Optional sounds of their own for heals and new records
+- An optional sound of its own for heals
 - The classic Scoops sound and eight of the game are included; sounds from LibSharedMedia-3.0 show up in the list
 - Your own files: put an `.mp3` or `.ogg` into `Interface\AddOns\Scoopify\sounds`, restart the game (`/reload` is not enough) and add it in the settings or with `/scoop addsound bonk.mp3 Bonk`
 
@@ -33,10 +33,10 @@ Set a cooldown or a chance, and mute the sound in raids, in dungeons or outside 
 
 ## More on Classic
 
-Forever and Retail do not let addons read the combat log. There Scoopify counts by the combat events of your target and takes your best hit and heal from the game's own statistics. On the Classic clients it reads the combat log and can do more:
+Forever and Retail do not let addons read the combat log. There Scoopify counts by the combat events of your target. On Forever it cannot learn how hard you hit, so there are no records. On the Classic clients it reads the combat log and can do more:
 
-- The best crit and normal hit of every spell, also in the tooltip of the spell
-- A banner for every new record, with an optional screenshot and a message to say, party, raid or guild after the fight
+- Your best damage and heal crit, and the best crit and normal hit of every spell, also in the tooltip of the spell
+- A banner for every new record, with an optional sound, a screenshot and a message to say, party, raid or guild after the fight
 - Your crit rate and streaks
 - Filters by minimum amount, spell and target, and for ticks, auto-attacks, pets and overheal
 
