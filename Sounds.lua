@@ -313,12 +313,13 @@ function Sounds:PlayEntry(entry, reportError)
     if entry.kind == "kit" and entry.kit then
         if PlaySound then
             local ok, willPlay = pcall(PlaySound, entry.kit, channel)
-            played = ok and (willPlay ~= false)
+            played = ok and willPlay and true or false
         end
     elseif entry.path then
         if PlaySoundFile then
             local ok, willPlay = pcall(PlaySoundFile, entry.path, channel)
-            played = ok and (willPlay ~= false)
+            -- The client answers nil, not false, when it cannot play.
+            played = ok and willPlay and true or false
         end
     end
 

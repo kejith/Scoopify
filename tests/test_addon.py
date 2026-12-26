@@ -588,6 +588,28 @@ def test_crit_sound_does_not_walk_libsharedmedia():
     print("PASS: test_crit_sound_does_not_walk_libsharedmedia")
 
 
+def test_unplayable_sound_is_reported():
+    lua, ns = make_env(locale="enUS")
+
+    def said(part):
+        return [line for line in lua.globals().TEST_LOGS.values() if part in line]
+
+    lua.execute('SlashCmdList["SCOOPIFY"]("addsound here.mp3 Here")')
+    assert len(lua.globals().TEST_PLAYED) == 1 and lua.globals().TEST_PLAYED[1].path.endswith("here.mp3")
+    assert not said("Could not play")
+    # What the client answers for a file it does not know: nil.
+    lua.execute("function PlaySoundFile() return nil end; function PlaySound() return nil end")
+    lua.execute('SlashCmdList["SCOOPIFY"]("addsound late.mp3 Late")')
+    assert len(said("Could not play sound 'Late'")) == 1
+    lua.execute('SlashCmdList["SCOOPIFY"]("addsound 4711 Kit")')
+    assert len(said("Could not play sound 'Kit'")) == 1
+    # A crit stays quiet about it.
+    before = len(said("Could not play"))
+    lua.execute('_G.TEST_TIME = 400; FireEvent("UNIT_COMBAT", "target", "WOUND", "CRITICAL", 5); RunTimers()')
+    assert len(said("Could not play")) == before
+    print("PASS: test_unplayable_sound_is_reported")
+
+
 def test_cleu_and_group_filter():
     lua, ns = make_env(locale="enUS", cleu_restricted=False)
     db = lua.globals().ScoopifyDB
@@ -1300,6 +1322,7 @@ if __name__ == "__main__":
     test_sounds_modes_and_custom()
     test_crits_taken_by_a_friendly_target()
     test_crit_sound_does_not_walk_libsharedmedia()
+    test_unplayable_sound_is_reported()
     test_cleu_and_group_filter()
     test_heal_and_damage_split()
     test_ui_options_and_slash()

@@ -115,7 +115,7 @@ local L = {
     CUSTOM_REMOVED = "Removed custom sound: %s",
     CUSTOM_INVALID = "Please enter a filename (e.g. bonk.mp3), full path, or SoundKit ID.",
     CUSTOM_NONE = "No custom sounds added yet.",
-    SOUND_PLAY_FAILED = "Could not play sound '%s'. Note: WoW requires a full client restart to detect newly added audio files.",
+    SOUND_PLAY_FAILED = "Could not play sound '%s'. Is game sound on? A newly added file needs a full restart of the game.",
 
     -- Built-in sound names
     SND_SCOOPS_CLASSIC = "Scoops (Classic)",
@@ -303,7 +303,7 @@ if GetLocale and GetLocale() == "deDE" then
         CUSTOM_REMOVED = "Eigener Sound entfernt: %s",
         CUSTOM_INVALID = "Bitte einen Dateinamen (z. B. bonk.mp3), Pfad oder eine SoundKit-ID eingeben.",
         CUSTOM_NONE = "Noch keine eigenen Sounds hinzugef\195\188gt.",
-        SOUND_PLAY_FAILED = "Sound '%s' konnte nicht abgespielt werden. Hinweis: WoW erkennt neue Audiodateien erst nach komplettem Neustart.",
+        SOUND_PLAY_FAILED = "Sound '%s' konnte nicht abgespielt werden. Ist der Spielsound an? Eine neu hinzugefügte Datei braucht einen Neustart des Spiels.",
 
         SND_SCOOPS_CLASSIC = "Scoops (Klassisch)",
         SND_WOW_COIN = "WoW: M\195\188nzen-Loot",

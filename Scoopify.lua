@@ -1434,6 +1434,7 @@ SlashCmdList["SCOOPIFY"] = function(rawMsg)
             ns:Print(err or L.CUSTOM_INVALID)
         else
             ns:Print(string.format(L.CUSTOM_ADDED, entry.name, entry.path or tostring(entry.kit)))
+            ns.Sounds:PlayEntry(entry, true)
             ns:NotifyVisuals()
         end
     elseif cmd == "debug" then

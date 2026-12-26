@@ -1031,6 +1031,7 @@ function Options:Init()
         fileBox:ClearFocus()
         nameBox:ClearFocus()
         ns:Print(string.format(L.CUSTOM_ADDED, entry.name, entry.path or tostring(entry.kit)))
+        ns.Sounds:PlayEntry(entry, true)
         ns:NotifyVisuals()
     end
 
