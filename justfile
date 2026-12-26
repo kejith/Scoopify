@@ -31,6 +31,11 @@ store-status:
     git diff --name-status "$last" -- docs/store docs/curseforge-description.md; \
     git ls-files --others --exclude-standard -- docs/store docs/curseforge-description.md | sed 's/^/?\t/'
 
+# Check everything, raise the version and commit; only --publish pushes: patch|minor|1.2.3 [-m TITLE] [--dry-run]
+[positional-arguments]
+release *args:
+    @python3 scripts/kit.py release.py "$@"
+
 # Sound files the player added to the installed addon are kept (the filter protects them from --delete)
 # Copy the addon into the game folder (WOW_FOREVER_DIR overrides the place); then /reload in the game
 install:
