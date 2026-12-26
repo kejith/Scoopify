@@ -30,7 +30,8 @@ def toc_lua_files():
     return files
 
 
-def make_env(locale="deDE", pre_db_lua=None, cleu_restricted=True):
+def new_runtime(locale="deDE", pre_db_lua=None, cleu_restricted=True):
+    """The stubbed game, before the addon is loaded."""
     lua = LuaRuntime(unpack_returned_tuples=True)
     lua.execute(r"""
     _G.TEST_LOGS = {}
@@ -365,7 +366,11 @@ def make_env(locale="deDE", pre_db_lua=None, cleu_restricted=True):
 
     if pre_db_lua:
         lua.execute(pre_db_lua)
+    return lua
 
+
+def load_addon(lua):
+    """Runs the files of the .toc like the client does, in order, sharing one table, and logs in."""
     ns = lua.table()
     for fname in toc_lua_files():
         src = read_file(fname)
@@ -374,7 +379,12 @@ def make_env(locale="deDE", pre_db_lua=None, cleu_restricted=True):
 
     lua.execute('FireEvent("ADDON_LOADED", "Scoopify")')
     lua.execute('FireEvent("PLAYER_LOGIN")')
-    return lua, ns
+    return ns
+
+
+def make_env(locale="deDE", pre_db_lua=None, cleu_restricted=True):
+    lua = new_runtime(locale, pre_db_lua, cleu_restricted)
+    return lua, load_addon(lua)
 
 
 def test_toc_files_exist():

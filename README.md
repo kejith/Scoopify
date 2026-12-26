@@ -62,7 +62,7 @@ Both `/scoopify` and `/scoop` work:
 `tests/test_addon.py` runs the addon in Lua 5.4 against a stubbed WoW API:
 
 ```bash
-uv run tests/test_addon.py
+just check-fast   # or: uv run tests/test_addon.py
 ```
 
 Texts live in `Locales.lua`. English is the default; additional locales override only the strings they translate.
@@ -73,6 +73,10 @@ Releases are automatic. Bump `## Version:` in `Scoopify.toc`, add a matching `##
 
 1. CI runs `tests/test_addon.py` and packages a test zip verified by `tests/check_package.py`.
 2. When the version has no tag yet, CI creates `v<version>` and triggers `release.yml`, which extracts that version's section from `CHANGELOG.md` (or uses the optional `workflow_dispatch` `changelog` input, falling back to git commits if omitted) and publishes with Markdown release notes to GitHub Releases and CurseForge (when `CF_API_TOKEN` is configured).
+
+### The CurseForge page
+
+CurseForge has no interface for the description and the pictures of a project, so they are updated by hand from this repository. `just store` paints the pictures in `docs/store` with the addon's own interface code (it needs a local export of the game's art), `docs/curseforge-description.md` is the text, and `just store-status` lists what changed since the last release. The routine for a release is in [docs/curseforge.md](docs/curseforge.md).
 
 ## Credits
 

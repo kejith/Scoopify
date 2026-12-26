@@ -15,3 +15,5 @@ ignore:
   - logo.png
   - docs
   - tests
+  - scripts
+  - justfile

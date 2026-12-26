@@ -1,0 +1,38 @@
+# Task runner for Scoopify. Run `just --list` to see all recipes.
+
+set shell := ["bash", "-euo", "pipefail", "-c"]
+
+game := env("WOW_FOREVER_DIR", "/mnt/c/Program Files (x86)/World of Warcraft/_forever_")
+
+# List all available recipes
+default:
+    @just --list
+
+# Fast iteration check (seconds): the addon in the Lua simulation
+check-fast:
+    uv run tests/test_addon.py
+
+# Full check, as far as it runs without the packager of CI
+check: check-fast
+    python3 tests/check_changelog.py
+
+# Renew the banner and the pictures of the CurseForge page (needs build/gameart)
+store *args:
+    uv run scripts/store_images.py {{args}}
+
+# What has to be updated by hand on CurseForge since the last release
+store-status:
+    @uv run scripts/store_images.py --check
+    @# With the tag of the newest release already here, compare with the one before it.
+    @from=HEAD; if git describe --exact-match --tags --match 'v*' HEAD > /dev/null 2>&1; then from=HEAD^; fi; \
+    last=$(git describe --tags --abbrev=0 --match 'v*' "$from" 2>/dev/null || true); \
+    if [ -z "$last" ]; then echo "no release yet: upload everything in docs/store and paste docs/curseforge-description.md"; exit 0; fi; \
+    echo "since $last (A new, M changed, D gone, ? not committed yet):"; \
+    git diff --name-status "$last" -- docs/store docs/curseforge-description.md; \
+    git ls-files --others --exclude-standard -- docs/store docs/curseforge-description.md | sed 's/^/?\t/'
+
+# Sound files the player added to the installed addon are kept (the filter protects them from --delete)
+# Copy the addon into the game folder (WOW_FOREVER_DIR overrides the place); then /reload in the game
+install:
+    test -d "{{game}}/Interface/AddOns"
+    rsync -rt --delete --filter='protect /sounds/*' --include='/Scoopify.toc' --include='/*.lua' --include='/Media/***' --include='/sounds/***' --exclude='*' ./ "{{game}}/Interface/AddOns/Scoopify/"
