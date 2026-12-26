@@ -1,6 +1,6 @@
 ![Scoopify](https://raw.githubusercontent.com/kejith/Scoopify/main/docs/store/banner.jpg)
 
-**Scoopify plays a sound for your critical hits and heals and counts them**, per character and for the whole account. For WoW: Forever, Classic and Retail.
+**Scoopify plays a sound for your critical hits and heals and counts them**, per character and for the whole account. Made for WoW: Forever. It also loads in Classic and Retail, where it is not tested in the game.
 
 ![The counter, its statistics and the messages in the chat](https://raw.githubusercontent.com/kejith/Scoopify/main/docs/store/1-counter.jpg)
 
@@ -33,7 +33,7 @@ Set a cooldown or a chance for the sound, and mute it in raids, in dungeons or o
 
 ## What it counts
 
-Scoopify counts how often you crit, not how hard: WoW: Forever does not tell addons the amount of a hit. Damage crits count on your current target.
+Scoopify counts how often you crit, not how hard: WoW: Forever does not tell addons the amount of a hit, nor who landed it. Damage crits count on your current target, so a crit of somebody else on the same target can count as yours. In a group the filter above sorts most of those out.
 
 ## Good to know
 

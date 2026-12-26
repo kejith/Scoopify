@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/kejith/Scoopify/actions/workflows/ci.yml/badge.svg)](https://github.com/kejith/Scoopify/actions/workflows/ci.yml)
 
-World of Warcraft addon (WoW Forever `16001`, Classic, and Retail) that celebrates your critical hits with customizable sounds and tracks both **per-character** and **account-wide** scoop counters.
+World of Warcraft addon for WoW Forever (`16001`; it also loads in Classic and Retail, untested there) that celebrates your critical hits with customizable sounds and tracks both **per-character** and **account-wide** scoop counters.
 
 The addon speaks English and German and follows the language of the game client.
 
