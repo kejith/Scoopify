@@ -553,6 +553,9 @@ def test_crits_taken_by_a_friendly_target():
     assert db.totalScoops == 0 and len(lua.globals().TEST_PLAYED) == 0
     lua.execute('_G.TEST_TARGET_ATTACKABLE = true; _G.TEST_IN_GROUP = false; _G.TEST_TIME = 230; FireEvent("UNIT_COMBAT", "target", "WOUND", "CRITICAL", 300); RunTimers()')
     assert db.totalScoops == 1
+    # The killing blow: the dead target can no longer be attacked.
+    lua.execute('function UnitIsDead() return true end; _G.TEST_TARGET_ATTACKABLE = false; _G.TEST_TIME = 240; FireEvent("UNIT_COMBAT", "target", "WOUND", "CRITICAL", 300); RunTimers()')
+    assert db.totalScoops == 2
     print("PASS: test_crits_taken_by_a_friendly_target")
 
 
